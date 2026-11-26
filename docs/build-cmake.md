@@ -109,6 +109,9 @@ not automatically started or connected by this runner.
 
 ## Qt Creator
 
+For fresh Windows clones, follow the [step-by-step Qt Creator setup](build-windows.md#configure-and-build-in-qt-creator),
+including applying Ninja's initial parameters and setting the SDL2 Run Environment.
+
 Open top-level CMakeLists.txt. Use the accepted native Qt kit and three separate
 configurations: CMake Debug, CMake Release (testing OFF), CMake DebugTests (ON).
 Keep separate build directories and existing local dependency roots. Configure
