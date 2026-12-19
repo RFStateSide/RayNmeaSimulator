@@ -330,6 +330,12 @@ claims. Their useful outstanding findings and later dispositions are retained he
 | L02, coordinate editing | The established non-AIS Property Editor six-decimal commit policy is distinct from high-precision RX/snapshot/tree paths. Preserve the documented distinction rather than describing all received data as truncated. |
 | Snapshot/source lifecycle | Saved RX Layouts are simulation snapshots, not live subscriptions or restored physical CAN-source identity. Generators are optional and manually created, with bounded instance/filter/binding-epoch behavior. Competing/transient source cases and numerical physics are not universally certified by representative tests. |
 
+Yacht Devices YDNU-02 binary instrument TX is experimental and opt-in.
+Before claiming hardware support, verify AUTO activation and fixed N2K,
+compact BST-94 delivery of single and multipacket PGNs, source/instance
+accuracy, Stop/F12 and disconnect on an isolated bench with an independent
+receiver. Debug NGT-1 comparison results cannot qualify a YDNU-02.
+
 Actisense Release TX remains disabled and Debug TX experimental while outbound
 corruption is unresolved. Signal K publishing is not raw CAN or implemented Viewer
 subscription. Explicit instrument **Enable Sending**, individual Enable/Dispatch,

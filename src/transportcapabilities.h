@@ -29,6 +29,7 @@
 #include <QtGlobal>
 
 namespace TransportCapabilities {
+inline const QString ydnu = QStringLiteral("Yacht Devices YDNU-02");
 // Qt targets set QT_NO_DEBUG for Release and derive QT_DEBUG for Debug.
 // Keep the build distinction here; settings cannot override release policy.
 #ifdef QT_DEBUG
@@ -40,7 +41,7 @@ inline constexpr bool experimentalActisenseTx = false;
 inline bool canTransmit(const QString &transport)
 {
     if (transport == "Actisense") return experimentalActisenseTx;
-    return transport == "Network NMEA2000" || transport == "SocketCan" || transport == "SignalK"
+    return transport == ydnu || transport == "Network NMEA2000" || transport == "SocketCan" || transport == "SignalK"
         || transport == "CANable SLCAN" || transport == "Waveshare USB-CAN-A";
 }
 

@@ -89,6 +89,7 @@ a Template or Default Layout never grants permission to send externally.
 | Network NMEA2000 / RayNetworkBridge | Supported PGN receive/send and compatible authenticated route services. |
 | Native SocketCAN | Linux CAN interfaces; configure the interface and physical network separately. |
 | CANable SLCAN / Waveshare USB-CAN-A | Supported serial CAN adapters on Windows/Linux, with compatible firmware and wiring. |
+| Yacht Devices YDNU-02 | Binary N2K receive and opt-in experimental instrument TX. Hardware validation pending. See [Raspberry Pi setup](docs/build-raspberry-pi.md#yacht-devices-ydnu-02). |
 | Actisense NGT-1 | Receive supported; Release transmission is disabled. Debug transmission is experimental. |
 | NMEA0183 serial | Receive/send supported sentences using the correct port, baud rate and electrical interface. |
 | Signal K | Publish supported mapped measurements; raw CAN transport and Viewer subscription are not implemented. |

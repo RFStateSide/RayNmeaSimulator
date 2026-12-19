@@ -1,0 +1,219 @@
+// Copyright (C) 2026 RF StateSide LLC
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include <QtTest>
+#include <QAction>
+#include <QCheckBox>
+#include <QComboBox>
+#include "appsettings.h"
+#include "dialogsetup.h"
+#include "mainwindow.h"
+#include "transportcapabilities.h"
+
+class MemoryYdnuPort final : public YdnuPort {
+public:
+    QByteArray input, output;
+    bool ngt = false;
+    bool isActisense(const QString &) const override { return ngt; }
+    bool dtr = false, rejectDtr = false, shortWrite = false;
+    bool setDtr(bool on) override { dtr = on && !rejectDtr; return !rejectDtr; }
+    bool open(OpenMode mode) override { return QIODevice::open(mode | QIODevice::Unbuffered); }
+    void close() override { input.clear(); QIODevice::close(); }
+    qint64 bytesAvailable() const override { return input.size(); }
+    void feed(const QByteArray &bytes) { input += bytes; emit readyRead(); }
+protected:
+    qint64 readData(char *data, qint64 size) override {
+        const auto n = qMin(size, qint64(input.size()));
+        memcpy(data, input.constData(), n);
+        input.remove(0, n);
+        return n;
+    }
+    qint64 writeData(const char *data, qint64 size) override {
+        if (!dtr) return -1;
+        if (shortWrite) --size;
+        output.append(data, size);
+        return size;
+    }
+};
+
+class YdnuTests : public QObject {
+    Q_OBJECT
+    const QByteArray activation = QByteArray::fromHex("1002a103110200491003");
+    const QByteArray position = QByteArray::fromHex("100293130601f801ff96040302010840420f0080841e00001003");
+    QTemporaryDir profile;
+private slots:
+    void initTestCase() {
+        QVERIFY(profile.isValid());
+        qputenv("RAYNMEA_TEST_HOME", profile.path().toUtf8());
+        qputenv("RAYNMEA_TEST_CREDENTIALS", "1");
+    }
+    void ngtIdentityPolicy() {
+        auto *port = new MemoryYdnuPort;
+        port->ngt = true;
+        YdnuSession session(nullptr, port);
+        tN2kMsg msg;
+        msg.SetPGN(127488);
+        msg.Priority = 2;
+        for (int i = 0; i < 8; ++i) msg.AddByte(0);
+#ifdef QT_NO_DEBUG
+        QVERIFY(!session.open("memory", true));
+        session.authorize(true);
+        QVERIFY(!session.send(msg));
+        QVERIFY(!port->isOpen() && port->output.isEmpty());
+#else
+        QVERIFY(session.open("memory", true));
+        QVERIFY(session.status().contains("NGT-1"));
+        QVERIFY(session.transportName().contains("NGT-1"));
+        QVERIFY(!session.send(msg));
+        QCOMPARE(port->output, activation);
+        session.authorize(true);
+        QVERIFY(session.send(msg));
+        QVERIFY(port->output.startsWith(activation + QByteArray::fromHex("100294")));
+#endif
+    }
+    void receiveAndRecover() {
+        auto *port = new MemoryYdnuPort;
+        Nmea2000Handler h(nullptr, nullptr, nullptr, {}, port);
+        h.SetInterfaceType(TransportCapabilities::ydnu);
+        h.setMode(Viewer);
+        QSignalSpy received(&h, &Nmea2000Handler::RcvdPgn);
+        QVERIFY(h.ydnu()->open("memory", false));
+        QCOMPARE(port->output, activation);
+        QVERIFY(!h.ydnu()->canStart());
+        auto bad = position;
+        bad[7] ^= 1;
+        port->feed(bad + position.left(7));
+        QCOMPARE(received.size(), 0);
+        port->feed(position.mid(7));
+        QCOMPARE(received.size(), 1);
+        QCOMPARE(received.first().at(2).toString(), QString("150"));
+        port->feed(position.left(7));
+        emit port->errorOccurred(QSerialPort::ResourceError);
+        QVERIFY(!port->dtr && !port->isOpen());
+        QVERIFY(h.ydnu()->open("memory", true));
+        port->feed(position.mid(7));
+        QCOMPARE(received.size(), 1);
+        h.SetInterfaceType("Actisense");
+        QVERIFY(!port->dtr && !port->isOpen());
+        QCOMPARE(port->output, activation + activation);
+    }
+    void longFrameAndEscaping() {
+        auto *port = new MemoryYdnuPort;
+        YdnuSession session(nullptr, port);
+        QVERIFY(session.open("memory", false));
+        int count = 0;
+        connect(&session, &YdnuSession::received, this, [&](const tN2kMsg &msg) {
+            ++count;
+            QCOMPARE(msg.PGN, 129540UL);
+            QCOMPARE(msg.Source, 150);
+            QCOMPARE(msg.DataLen, 207);
+            QCOMPARE(msg.Data[206], 0x10);
+        });
+        // Independent wire fixture with a 207-byte stuffed payload.
+        QByteArray body = QByteArray::fromHex("93da0604fa01ff9604030201cf");
+        body.append(QByteArray(207, char(0x10)));
+        unsigned char checksum = 0;
+        for (auto byte : body) checksum -= static_cast<unsigned char>(byte);
+        body.append(char(checksum));
+        body.replace(QByteArray::fromHex("10"), QByteArray::fromHex("1010"));
+        const auto wire = QByteArray::fromHex("1002") + body + QByteArray::fromHex("1003");
+        for (const char byte : wire) port->feed(QByteArray(1, byte));
+        QCOMPARE(count, 1);
+    }
+    void engineRequests() {
+        auto *port = new MemoryYdnuPort;
+        Nmea2000Handler h(nullptr, nullptr, nullptr, {}, port);
+        h.SetInterfaceType(TransportCapabilities::ydnu);
+        h.setMode(Sender);
+        auto send = [&h](unsigned char instance, double rpm) {
+            double boost = 0;
+            int trim = 0;
+            return h.SendPgn127488(instance, rpm, boost, trim);
+        };
+        QVERIFY(h.ydnu()->open("memory", true));
+        QVERIFY(!send(0, 1645));
+        h.ydnu()->authorize(true);
+        QVERIFY(send(0, 1645));
+        QVERIFY(send(1, 2219));
+        QCOMPARE(port->output, activation + QByteArray::fromHex(
+            "1002940e0200f201ff0800b419000000ffff971003"
+            "1002940e0200f201ff0801ac22000000ffff951003"));
+        port->output.clear();
+        unsigned char instance = 1;
+        double oil = 100000, temp = 350, voltage = 14, fuel = 3, hours = 10, load = 40, torque = 20;
+        tN2kEngineDiscreteStatus1 status1{};
+        tN2kEngineDiscreteStatus2 status2{};
+        QVERIFY(h.SendPgn127489(instance, oil, temp, temp, voltage, fuel, hours,
+                                 oil, oil, load, torque, status1, status2));
+        // 26 payload bytes, compact six-byte header and engine instance 1.
+        QVERIFY(port->output.startsWith(QByteArray::fromHex("100294200201f201ff1a01")));
+        h.setMode(Viewer);
+        h.setMode(Sender);
+        QVERIFY(!send(0, 1645));
+        h.ydnu()->authorize(true);
+        port->shortWrite = true;
+        QVERIFY(!send(0, 1645));
+        QVERIFY(!port->isOpen());
+    }
+    void initializationAndLimits() {
+        auto *port = new MemoryYdnuPort;
+        YdnuSession session(nullptr, port);
+        port->rejectDtr = true;
+        QVERIFY(!session.open("memory", true));
+        QVERIFY(!port->isOpen() && port->output.isEmpty());
+        port->rejectDtr = false;
+        port->shortWrite = true;
+        QVERIFY(!session.open("memory", true));
+        port->shortWrite = false;
+        QVERIFY(session.open("memory", false));
+        tN2kMsg msg;
+        msg.SetPGN(127489);
+        msg.Priority = 2;
+        session.authorize(true);
+        msg.AddByte(0x10);
+        QVERIFY(!session.send(msg));
+        QVERIFY(session.open("memory", true));
+        session.authorize(true);
+        port->output.clear();
+        for (int i = 1; i < tN2kMsg::MaxDataLen; ++i) msg.AddByte(0x10);
+        QVERIFY(session.send(msg));
+        QVERIFY(port->output.contains(QByteArray(446, char(0x10))));
+        msg.DataLen = 0;
+        QVERIFY(!session.send(msg));
+    }
+    void setupStartStop() {
+        {
+            AppSettings s(APP_COMPANY, APP_NAME);
+            s.clear();
+            s.setValue("Nmea2000/Nmea2000Enabled", true);
+            s.setValue("Nmea2000/InterfaceType", TransportCapabilities::ydnu);
+            s.setValue("Nmea2000/YdnuPort", "memory");
+            s.setValue("Nmea2000/ActisensePort", "other");
+        }
+        auto *port = new MemoryYdnuPort;
+        MainWindow w(nullptr, nullptr, nullptr, nullptr, {}, port);
+        w.show();
+        auto *start = w.findChild<QAction *>("actionStart_Sending");
+        auto *h = w.findChild<Nmea2000Handler *>();
+        QCOMPARE(port->output, activation);
+        QVERIFY(!start->isEnabled());
+        w.findChild<QAction *>("actionOpen_Setup_Form")->trigger();
+        auto *setup = w.findChild<DialogSetup *>();
+        QCOMPARE(setup->findChild<QComboBox *>("ydnuPort")->currentText(), QString("memory"));
+        setup->findChild<QCheckBox *>("ydnuTx")->setChecked(true);
+        QVERIFY(QMetaObject::invokeMethod(setup, "on_pushButtonSave_clicked"));
+        QVERIFY(start->isEnabled() && !start->isChecked());
+        QCOMPARE(port->output, activation + activation);
+        start->trigger();
+        QVERIFY(start->isChecked());
+        QVERIFY(h->sendTestPgn129026());
+        const auto sent = port->output;
+        QTest::keyClick(&w, Qt::Key_F12);
+        QVERIFY(!start->isChecked());
+        QVERIFY(!h->sendTestPgn129026());
+        QCOMPARE(port->output, sent);
+        AppSettings saved(APP_COMPANY, APP_NAME);
+        QCOMPARE(saved.value("Nmea2000/ActisensePort").toString(), QString("other"));
+    }
+};
+QTEST_MAIN(YdnuTests)
+#include "ydnu_tests.moc"

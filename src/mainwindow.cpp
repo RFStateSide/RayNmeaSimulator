@@ -127,10 +127,10 @@ protected:
 }
 
 MainWindow::MainWindow(QWidget *parent, QSerialPort *actisensePort, QSerialPort *serial0183Port, SocketCanBackend *canBackend,
-                       WaveshareSession::PortFactory waveshareFactory)
+                       WaveshareSession::PortFactory waveshareFactory, YdnuPort *ydnuPortDevice)
     : QMainWindow(parent)
     , ui(new Ui::MainWindow)
-    , nmea2000Handler(new Nmea2000Handler(this, actisensePort, canBackend, std::move(waveshareFactory)))
+    , nmea2000Handler(new Nmea2000Handler(this, actisensePort, canBackend, std::move(waveshareFactory), ydnuPortDevice))
     , nmea0183Handler(new Nmea0183Handler(this, serial0183Port))
 {
     // Qt-owned choosers share our STOP event path; native OS dialog loops do not.
@@ -434,6 +434,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
     }
 
     // Close NMEA2000 interface
+    nmea2000Handler->ydnu()->close();
     if (nmea2000InterfaceType == "Actisense") {
         nmea2000Handler->ShutdownActisense();
     } else if (nmea2000InterfaceType == "SocketCan") {
@@ -589,6 +590,8 @@ void MainWindow::loadSettings()
     signalKConfig.token = signalCredential.value;
     if (!signalCredential.success) credentialNotices << "Signal K: " + signalCredential.error;
 
+    ydnuPort = settings.value("YdnuPort", "None").toString();
+    ydnuTx = settings.value("YdnuTx", false).toBool();
     actisensePort = settings.value("ActisensePort", "None").toString();
     const QString serialPrefix = nmea2000InterfaceType == "CANable SLCAN" ? "Canable" : "Waveshare";
     wavesharePort = settings.value(serialPrefix + "Port", "None").toString();
@@ -663,6 +666,7 @@ void MainWindow::initilizeOthers()
 {
     stopApplicationSending();
     nmea2000Handler->ShutdownActisense();
+    nmea2000Handler->ydnu()->close();
     nmea0183Handler->CloseDevice();
     // Initilize the main controller
     mainController->setUserOptionPrefs(userOptionPrefs);
@@ -689,7 +693,9 @@ void MainWindow::initilizeOthers()
     nmea2000Handler->SetInterfaceType(nmea2000InterfaceType);
     nmea2000Handler->setMode(applicationMode);
     if (isNmea2000Enabled) {
-        if (nmea2000InterfaceType == "Actisense") {
+        if (nmea2000InterfaceType == TransportCapabilities::ydnu) {
+            nmea2000Handler->ydnu()->open(ydnuPort, ydnuTx);
+        } else if (nmea2000InterfaceType == "Actisense") {
             nmea2000Handler->InitializeActisense(actisensePort, helper::GetBaudRateFromString(actisenseBaudRate), actisensePreamble);
         } else if (nmea2000InterfaceType == "Network NMEA2000") {
             nmea2000Handler->networkCan()->configure(networkCanConfig);
@@ -881,6 +887,7 @@ void MainWindow::stopApplicationSending()
         updateSendingAvailability();
         nmeaSenderWorker->stopSending();
         nmea2000Handler->StopSocketCanSending();
+        nmea2000Handler->ydnu()->authorize(false);
         nmea2000Handler->StopWaveshare();
         nmea2000Handler->StopSignalKSending();
     }
@@ -893,6 +900,7 @@ bool MainWindow::nmea2000SendingReady() const
         || !TransportCapabilities::canTransmit(nmea2000InterfaceType)) return false;
     if (nmea2000InterfaceType == "Network NMEA2000") return nmea2000Handler->networkCan()->transmitting();
     if (nmea2000InterfaceType == "SocketCan") return nmea2000Handler->IsCanInterfaceOpen();
+    if (nmea2000InterfaceType == TransportCapabilities::ydnu) return nmea2000Handler->ydnu()->canStart();
     if (nmea2000InterfaceType == "Actisense") return nmea2000Handler->IsActisensePortOpen();
     if ((nmea2000InterfaceType == "Waveshare USB-CAN-A" || nmea2000InterfaceType == "CANable SLCAN")) return nmea2000Handler->IsWaveshareReady();
     return nmea2000InterfaceType == "SignalK" && nmea2000Handler->IsSignalKReady();
@@ -957,6 +965,7 @@ void MainWindow::updateSendingAvailability()
     // Signal K validates configuration/authentication asynchronously on request.
     // Error latches can be retried explicitly; dispatch still requires local readiness.
     const bool canRequest = (isNmea2000Enabled && (signalK
+        || (nmea2000InterfaceType == TransportCapabilities::ydnu && nmea2000Handler->ydnu()->canStart())
         || (wave && nmea2000Handler->IsWaveshareConfigured())
         || (nmea2000InterfaceType == "Network NMEA2000" && nmea2000Handler->networkCan()->connected())
         || (nmea2000InterfaceType == "SocketCan" && nmea2000Handler->IsCanInterfaceOpen())
@@ -995,6 +1004,7 @@ void MainWindow::updateSendingAvailability()
         const QString name = tr("NMEA2000 (%1)").arg(nmea2000InterfaceType);
         if (ready2000) outputs << name;
         else if (!sendingError2000.isEmpty()) details << name + tr(" unavailable: ") + sendingError2000;
+        else if (nmea2000InterfaceType == TransportCapabilities::ydnu) details << nmea2000Handler->transportStatus();
         else if (signalK) details << name + ": " + signalKState
             + (sendingRequested ? ". " : tr(". Enable Sending to connect and verify Signal K. ")) + signalKStatus;
         else if (nmea2000InterfaceType == "Network NMEA2000") details << name + ": " + nmea2000Handler->networkCan()->status();
@@ -1057,6 +1067,7 @@ void MainWindow::sendingFailed(const QString &message, bool nmea2000)
     if (nmea2000) {
         sendingError2000 = message;
         nmea2000Handler->StopSocketCanSending();
+        nmea2000Handler->ydnu()->authorize(false);
         nmea2000Handler->StopWaveshare();
     } else sendingError0183 = message;
     updateSendingAvailability();
@@ -1075,6 +1086,8 @@ void MainWindow::on_actionStart_Sending_toggled(bool requested)
     sendingError2000.clear();
     sendingError0183.clear();
     sendingRequested = true;
+    if (isNmea2000Enabled && nmea2000InterfaceType == TransportCapabilities::ydnu)
+        nmea2000Handler->ydnu()->authorize(true);
     if(isNmea2000Enabled&&nmea2000InterfaceType=="Network NMEA2000"){QScopedValueRollback<bool> guard(updatingSending,true);nmea2000Handler->networkCan()->start("tx");}
     if (isNmea2000Enabled && nmea2000InterfaceType == "SignalK") {
         // Avoid reentrant readiness changes clearing the request during start().

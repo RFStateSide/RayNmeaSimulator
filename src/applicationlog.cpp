@@ -539,7 +539,7 @@ void handler(QtMsgType type, const QMessageLogContext &context, const QString &m
         else if (message.contains("SocketCAN"))
             category = "raynmea.transport.socketcan";
         else if (message.contains("Waveshare") || message.contains("CANable") ||
-                 message.contains("Actisense"))
+                 message.contains("Actisense") || message.contains("YDNU-02"))
             category = "raynmea.transport.serial";
         else if (message.contains("Network CAN"))
             category = "raynmea.transport.network";

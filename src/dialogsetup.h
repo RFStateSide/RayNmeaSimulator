@@ -35,6 +35,7 @@ class LoggingPreferences;
 class QLineEdit;
 class QSpinBox;
 class QComboBox;
+class QCheckBox;
 class SignalKSetupClient;
 namespace Ui {
 class DialogSetup;
@@ -88,6 +89,8 @@ private:
     QLineEdit *socketCanName;
     QSpinBox *socketCanIdentity;
     QComboBox *wavesharePort;
+    QComboBox *ydnuPort;
+    QCheckBox *ydnuTx;
     QComboBox *canablePort;
     QSpinBox *canableIdentity, *canableSource;
     QSpinBox *waveshareIdentity, *waveshareSource;
@@ -127,7 +130,7 @@ private:
     QList<QString> UnitsTime = {"HH:MM", "HH:MM AM/PM", "HH:MM:SS", "HH:MM:SS AM/PM"};
     QList<QString> UnitsDate = {"MM/DD/YYYY", "DD/MM/YYYY", "YYYY/MM/DD"};
 
-    QList<QString> nnea2000Interfaces = {"None", "Actisense", "SocketCan", "SignalK", "Waveshare USB-CAN-A", "CANable SLCAN", "Network NMEA2000"};
+    QList<QString> nnea2000Interfaces = {"None", "Actisense", "Yacht Devices YDNU-02", "SocketCan", "SignalK", "Waveshare USB-CAN-A", "CANable SLCAN", "Network NMEA2000"};
     QList<QString> actisensePreamble = {"0x93", "0x94"};
 
     int volumeUnits = 1; //Default is gallons

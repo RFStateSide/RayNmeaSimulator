@@ -63,7 +63,7 @@ public:
     // Serial ports are owned by the handlers; an injected CAN backend outlives this window.
     MainWindow(QWidget *parent = nullptr, QSerialPort *actisensePort = nullptr,
                QSerialPort *serial0183Port = nullptr, SocketCanBackend *canBackend = nullptr,
-               WaveshareSession::PortFactory waveshareFactory = {});
+               WaveshareSession::PortFactory waveshareFactory = {}, YdnuPort *ydnuPortDevice = nullptr);
     ~MainWindow();
 
     const QString &getOpenWeatherMapApiKey() const { return m_openWeatherMapApiKey; }
@@ -168,6 +168,8 @@ private:
     SocketCanConfig socketCanConfig;
     NetworkCanConfig networkCanConfig;
     SignalKConfig signalKConfig;
+    QString ydnuPort;
+    bool ydnuTx = false;
     QString actisensePort = "None";
     QString actisenseBaudRate = "115200";
     QString actisensePreamble = "0x94";

@@ -29,6 +29,7 @@
 
 
 #include "dialogsetup.h"
+#include <QCheckBox>
 #include "networkcansession.h"
 #include "wavesharesession.h"
 #include "serialportdiscovery.h"
@@ -171,6 +172,29 @@ DialogSetup::DialogSetup(QWidget *parent)
             [waveshareBox](const QString &text) { waveshareBox->setVisible(text == "Waveshare USB-CAN-A"); });
     waveshareBox->hide();
 
+    auto *ydnuBox = new QWidget;
+    auto *ydnuForm = new QFormLayout(ydnuBox);
+    ydnuPort = new QComboBox(ydnuBox);
+    ydnuPort->setObjectName("ydnuPort");
+    SerialPortDiscovery::initialize(ydnuPort);
+    ydnuForm->addRow(tr("YDNU-02 USB port"), ydnuPort);
+    ydnuTx = new QCheckBox(tr("Allow experimental YDNU-02 transmission"), ydnuBox);
+    ydnuTx->setObjectName("ydnuTx");
+    ydnuForm->addRow(ydnuTx);
+    auto *ydnuNote = new QLabel(tr("Use the YDNU-02 in AUTO or N2K mode. "
+        "Save opens the port and requests binary N2K without changing stored settings. "
+        "Use an isolated test network. Generate and Enable Sending are required for transmission."), ydnuBox);
+#ifdef QT_DEBUG
+    ydnuNote->setText(ydnuNote->text() + tr(" Debug also permits NGT-1 bench comparisons. "
+        "NGT-1 output may repeat after Stop. Keep a physical disconnect available."));
+#endif
+    ydnuNote->setWordWrap(true);
+    ydnuForm->addRow(ydnuNote);
+    transportLayout->addWidget(ydnuBox);
+    ydnuBox->hide();
+    connect(ui->comboBoxNmea2000Interface, &QComboBox::currentTextChanged, ydnuBox,
+            [ydnuBox](const QString &type) { ydnuBox->setVisible(type == TransportCapabilities::ydnu); });
+
     auto *canableBox = new QWidget(ui->comboBoxNmea2000Interface->parentWidget());
     auto *canableForm = new QFormLayout(canableBox);
     canablePort = new QComboBox(canableBox); canablePort->setObjectName("canablePort");
@@ -256,7 +280,7 @@ DialogSetup::DialogSetup(QWidget *parent)
     discoveryLayout->addWidget(refreshPorts); discoveryLayout->addWidget(showAll); discoveryLayout->addWidget(discoveryNote);
     transportLayout->insertWidget(transportLayout->count() - 1, serialDiscovery);
     const auto serialVisible = [serialDiscovery](const QString &type) {
-        serialDiscovery->setVisible(type == "Actisense" || type == "CANable SLCAN" || type == "Waveshare USB-CAN-A");
+        serialDiscovery->setVisible(type == TransportCapabilities::ydnu || type == "Actisense" || type == "CANable SLCAN" || type == "Waveshare USB-CAN-A");
     };
     connect(ui->comboBoxNmea2000Interface, &QComboBox::currentTextChanged, this, serialVisible);
     serialVisible(ui->comboBoxNmea2000Interface->currentText());
@@ -480,7 +504,7 @@ void DialogSetup::refreshSerialPorts()
 {
     const auto devices = SerialPortDiscovery::available();
     const bool showAll = findChild<QCheckBox *>("showAllSerialPorts")->isChecked();
-    for (auto *box : {wavesharePort, canablePort, ui->comboBoxNmea2000ActisensePort})
+    for (auto *box : {wavesharePort, canablePort, ydnuPort, ui->comboBoxNmea2000ActisensePort})
         SerialPortDiscovery::refresh(box, devices, showAll);
 }
 
@@ -718,6 +742,8 @@ void DialogSetup::loadSavedSettings()
     socketCanName->setText(can.interfaceName);socketCanIdentity->setValue(can.uniqueNumber);
     wavesharePort->setCurrentText(settings.value("WavesharePort", "None").toString());
     const auto wave = WaveshareConfig::load(settings);
+    ydnuPort->setCurrentText(settings.value("YdnuPort", "None").toString());
+    ydnuTx->setChecked(settings.value("YdnuTx", false).toBool());
     canablePort->setCurrentText(settings.value("CanablePort", "None").toString());
     const auto canable = WaveshareConfig::load(settings, "Canable");
     canableIdentity->setValue(canable.uniqueNumber); canableSource->setValue(canable.preferredSource);
@@ -864,6 +890,8 @@ bool DialogSetup::saveSettings()
     settings.setValue("NetworkCanHost",networkHost->text().trimmed());settings.setValue("NetworkCanPort",networkPort->value());settings.setValue("NetworkCanInterface",networkInterface->text().trimmed());settings.setValue("NetworkCanAllowTx",networkMode->currentIndex()==1);settings.setValue("NetworkCanUniqueNumber",networkIdentity->value());settings.setValue("NetworkCanPreferredSource",networkSource->value());
     settings.setValue("SocketCanInterface",socketCanName->text());
     settings.setValue("SocketCanUniqueNumber",socketCanIdentity->value());
+    settings.setValue("YdnuPort", ydnuPort->currentText().trimmed());
+    settings.setValue("YdnuTx", ydnuTx->isChecked());
     settings.setValue("CanablePort", canablePort->currentText().trimmed());
     settings.setValue("CanableUniqueNumber", canableIdentity->value());
     settings.setValue("CanablePreferredSource", canableSource->value());

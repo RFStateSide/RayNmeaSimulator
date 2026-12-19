@@ -35,6 +35,7 @@
 #include "networkcansession.h"
 #include "signalkpublisher.h"
 #include "nmea2000_actisense.h"
+#include "ydnusession.h"
 
 class Nmea2000Diagnostics;
 class NmeaDeviceDiscovery;
@@ -44,7 +45,7 @@ class Nmea2000Handler : public QObject {
 public:
     // An injected serial port is owned by this handler; tests use an in-memory port.
     explicit Nmea2000Handler(QObject *parent = nullptr, QSerialPort *port = nullptr, SocketCanBackend *canBackend = nullptr,
-                             WaveshareSession::PortFactory waveshareFactory = {});
+                             WaveshareSession::PortFactory waveshareFactory = {}, YdnuPort *ydnuPort = nullptr);
     ~Nmea2000Handler();
 
     Nmea2000Diagnostics *diagnostics() const { return diagnosticState; }
@@ -53,6 +54,7 @@ public:
     void SetInterfaceType(QString interfaceType);
     // Snapshot of the currently selected adapter, independent of queued notices.
     QString transportStatus() const;
+    YdnuSession *ydnu() const { return ydnuSession; }
     bool InitializeActisense(const QString &portName, QSerialPort::BaudRate baudRate = QSerialPort::Baud115200, QString preamble = "0x94");
     void ShutdownActisense();
     bool IsActisensePortOpen();
@@ -269,7 +271,9 @@ private:
     QString interfaceType = "Actisense";
     QString signalKStatus = "Signal K: stopped";
 
-    bool sendActisenseMessage(const tN2kMsg &message);
+    YdnuSession *ydnuSession;
+    bool binarySerialSelected() const;
+    bool sendBinaryMessage(const tN2kMsg &message);
     bool sendCanMessage(const tN2kMsg &N2kMsg);
 
     Nmea2000Diagnostics *diagnosticState;

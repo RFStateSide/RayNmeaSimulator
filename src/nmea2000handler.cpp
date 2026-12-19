@@ -67,7 +67,7 @@ extern NMEA2000_Actisense nmea2000Actisense;
 Nmea2000Handler* Nmea2000Handler::instance = nullptr;
 
 Nmea2000Handler::Nmea2000Handler(QObject *parent, QSerialPort *port, SocketCanBackend *canBackend,
-                               WaveshareSession::PortFactory waveshareFactory)
+                               WaveshareSession::PortFactory waveshareFactory, YdnuPort *ydnuPort)
     : QObject(parent)
     , nmea2000Actisense(nullptr)
 {
@@ -104,6 +104,16 @@ Nmea2000Handler::Nmea2000Handler(QObject *parent, QSerialPort *port, SocketCanBa
             endRouteService(true);
         if (mode == Sender) emit TransmitError(text);
         else emit InterfaceStateChanged();
+    });
+    ydnuSession = new YdnuSession(this, ydnuPort);
+    connect(ydnuSession, &YdnuSession::received, this, [this](const tN2kMsg &msg) {
+        if (interfaceType == TransportCapabilities::ydnu && mode == Viewer)
+            nmea2000MessageReceived(msg);
+    });
+    connect(ydnuSession, &YdnuSession::changed, this, &Nmea2000Handler::InterfaceStateChanged);
+    connect(ydnuSession, &YdnuSession::failed, this, [this](const QString &reason) {
+        qWarning().noquote() << reason;
+        if (interfaceType == TransportCapabilities::ydnu) emit TransmitError(reason);
     });
     serialPort = port ? port : new QSerialPort;
     serialPort->setParent(this);
@@ -191,6 +201,7 @@ void Nmea2000Handler::SetInterfaceType(QString interfaceType)
         setProperty("windlassSignalKUnsupported",false);
         signalK->stop();
         ShutdownActisense();
+        if (this->interfaceType == TransportCapabilities::ydnu) ydnuSession->close();
         if (this->interfaceType == "SocketCan") socketSession->shutdown();
         waveshare->stop(); waveshareConfigured = false;
     }
@@ -205,6 +216,7 @@ QString Nmea2000Handler::transportStatus() const
     if (interfaceType=="SocketCan") return socketSession->status();
     if (interfaceType=="Waveshare USB-CAN-A" || interfaceType=="CANable SLCAN") return waveshare->status();
     if (interfaceType=="SignalK") return signalKStatus;
+    if (interfaceType == TransportCapabilities::ydnu) return ydnuSession->status();
     if (interfaceType=="Actisense")
         return serialPort->isOpen()?tr("Actisense: serial port open"):tr("Actisense: disconnected");
     return tr("No NMEA2000 interface selected");
@@ -331,8 +343,8 @@ bool Nmea2000Handler::SendN2kProductInformation()
                     LoadEquivalency);
 
     // Send the message via NMEA2000
-    if (interfaceType == "Actisense") {
-        if (sendActisenseMessage(N2kMsg)) {
+    if (binarySerialSelected()) {
+        if (sendBinaryMessage(N2kMsg)) {
             //qDebug() << "ProductInformation sent successfully";
         } else {
             qWarning() << "Failed to send ProductInformation";
@@ -421,8 +433,8 @@ bool Nmea2000Handler::SendPgn126992(unsigned char &SID, uint16_t &SystemDate, do
     SetN2kPGN126992(N2kMsg, SID, SystemDate, SystemTime, TimeSource);
 
     // Send the message via NMEA2000
-    if (interfaceType == "Actisense") {
-        if (sendActisenseMessage(N2kMsg)) {
+    if (binarySerialSelected()) {
+        if (sendBinaryMessage(N2kMsg)) {
             //qDebug() << "PGN 126992 sent successfully";
         } else {
             qWarning() << "Failed to send PGN 126992";
@@ -479,8 +491,8 @@ bool Nmea2000Handler::SendPgn127245(double &RudderPosition, unsigned char &Insta
     SetN2kPGN127245(N2kMsg, RudderPosition, Instance, RudderDirectionOrder, AngleOrder);
 
     // Send the message via NMEA2000
-    if (interfaceType == "Actisense") {
-        if (sendActisenseMessage(N2kMsg)) {
+    if (binarySerialSelected()) {
+        if (sendBinaryMessage(N2kMsg)) {
             //qDebug() << "PGN 127245 sent successfully";
         } else {
             qWarning() << "Failed to send PGN 127245";
@@ -537,8 +549,8 @@ bool Nmea2000Handler::SendPgn127250(unsigned char &SID, double &Heading, double 
     SetN2kPGN127250(N2kMsg, SID, Heading, Deviation, Variation, HeadingReference);
 
     // Send the message via NMEA2000
-    if (interfaceType == "Actisense") {
-        if (sendActisenseMessage(N2kMsg)) {
+    if (binarySerialSelected()) {
+        if (sendBinaryMessage(N2kMsg)) {
             //qDebug() << "PGN 127250 sent successfully";
         } else {
             qWarning() << "Failed to send PGN 127250";
@@ -597,8 +609,8 @@ bool Nmea2000Handler::SendPgn127251(unsigned char &SID, double &RateOfTurn)
     SetN2kPGN127251(N2kMsg, SID, RateOfTurn);
 
     // Send the message via NMEA2000
-    if (interfaceType == "Actisense") {
-        if (sendActisenseMessage(N2kMsg)) {
+    if (binarySerialSelected()) {
+        if (sendBinaryMessage(N2kMsg)) {
             //qDebug() << "PGN 127251 sent successfully";
         } else {
             qWarning() << "Failed to send PGN 127251";
@@ -651,8 +663,8 @@ bool Nmea2000Handler::SendPgn127252(unsigned char &SID, double &Heave, double &D
     SetN2kPGN127252(N2kMsg, SID, Heave, Delay, DelaySource);
 
     // Send the message via NMEA2000
-    if (interfaceType == "Actisense") {
-        if (sendActisenseMessage(N2kMsg)) {
+    if (binarySerialSelected()) {
+        if (sendBinaryMessage(N2kMsg)) {
             //qDebug() << "PGN 127252 sent successfully";
         } else {
             qWarning() << "Failed to send PGN 127252";
@@ -709,8 +721,8 @@ bool Nmea2000Handler::SendPgn127257(unsigned char &SID, double &Yaw, double &Pit
     SetN2kPGN127257(N2kMsg, SID, Yaw, Pitch, Roll);
 
     // Send the message via NMEA2000
-    if (interfaceType == "Actisense") {
-        if (sendActisenseMessage(N2kMsg)) {
+    if (binarySerialSelected()) {
+        if (sendBinaryMessage(N2kMsg)) {
             //qDebug() << "PGN 127257 sent successfully";
         } else {
             qWarning() << "Failed to send PGN 127257";
@@ -767,8 +779,8 @@ bool Nmea2000Handler::SendPgn127258(unsigned char &SID, tN2kMagneticVariation &S
     SetN2kPGN127258(N2kMsg, SID, Source, DaysSince1970, Variation);
 
     // Send the message via NMEA2000
-    if (interfaceType == "Actisense") {
-        if (sendActisenseMessage(N2kMsg)) {
+    if (binarySerialSelected()) {
+        if (sendBinaryMessage(N2kMsg)) {
             //qDebug() << "PGN 127258 sent successfully";
         } else {
             qWarning() << "Failed to send PGN 127258";
@@ -825,8 +837,8 @@ bool Nmea2000Handler::SendPgn127488(unsigned char &EngineInstance, double &Engin
     SetN2kPGN127488(N2kMsg, EngineInstance, EngineSpeed, EngineBoostPressure, EngineTiltTrim);
 
     // Send the message via NMEA2000
-    if (interfaceType == "Actisense") {
-        if (sendActisenseMessage(N2kMsg)) {
+    if (binarySerialSelected()) {
+        if (sendBinaryMessage(N2kMsg)) {
             //qDebug() << "PGN 127488 sent successfully";
         } else {
             qWarning() << "Failed to send PGN 127488";
@@ -908,8 +920,8 @@ bool Nmea2000Handler::SendPgn127489(unsigned char &EngineInstance,
                     Status2);
 
     // Send the message via interface type
-    if (interfaceType == "Actisense") {
-        if (sendActisenseMessage(N2kMsg)) {
+    if (binarySerialSelected()) {
+        if (sendBinaryMessage(N2kMsg)) {
             //qDebug() << "PGN 127489 sent successfully";
         } else {
             qWarning() << "Failed to send PGN 127489";
@@ -998,9 +1010,9 @@ bool Nmea2000Handler::SendPgn127493(
     SetN2kPGN127493(N2kMsg, EngineInstance, TransmissionGear, OilPressure, OilTemperature, DiscreteStatus1);
 
     // Send the message via interface type
-    if (interfaceType == "Actisense") {
+    if (binarySerialSelected()) {
         // Send the message via NMEA2000
-        if (sendActisenseMessage(N2kMsg)) {
+        if (sendBinaryMessage(N2kMsg)) {
             //qDebug() << "PGN 127493 sent successfully";
         } else {
             qWarning() << "Failed to send PGN 127493";
@@ -1059,9 +1071,9 @@ bool Nmea2000Handler::SendPgn127505(unsigned char &Instance, tN2kFluidType &Flui
     SetN2kPGN127505(N2kMsg, Instance, FluidType, Level, Capacity);
 
     // Send the message via interface type
-    if (interfaceType == "Actisense") {
+    if (binarySerialSelected()) {
         // Send the message via NMEA2000
-        if (sendActisenseMessage(N2kMsg)) {
+        if (sendBinaryMessage(N2kMsg)) {
             //qDebug() << "PGN 127505 sent successfully";
         } else {
             qWarning() << "Failed to send PGN 127505";
@@ -1125,9 +1137,9 @@ bool Nmea2000Handler::SendPgn127506(unsigned char &SID,
     SetN2kPGN127506(N2kMsg, SID, DCInstance, DCType, StateOfCharge, StateOfHealth, TimeRemaining, RippleVoltage, Capacity);
 
     // Send the message via interface type
-    if (interfaceType == "Actisense") {
+    if (binarySerialSelected()) {
         // Send the message via NMEA2000
-        if (sendActisenseMessage(N2kMsg)) {
+        if (sendBinaryMessage(N2kMsg)) {
             //qDebug() << "PGN 127506 sent successfully";
         } else {
             qWarning() << "Failed to send PGN 127506";
@@ -1198,9 +1210,9 @@ bool Nmea2000Handler::SendPgn127507(unsigned char &Instance,
     SetN2kPGN127507(N2kMsg, Instance, BatteryInstance, ChargeState, ChargerMode, Enabled, EqualizationPending, EqualizationTimeRemaining);
 
     // Send the message via interface type
-    if (interfaceType == "Actisense") {
+    if (binarySerialSelected()) {
         // Send the message via NMEA2000
-        if (sendActisenseMessage(N2kMsg)) {
+        if (sendBinaryMessage(N2kMsg)) {
             //qDebug() << "PGN 127507 sent successfully";
         } else {
             qWarning() << "Failed to send PGN 127507";
@@ -1269,9 +1281,9 @@ bool Nmea2000Handler::SendPgn127508(
     SetN2kPGN127508(N2kMsg, BatteryInstance, BatteryVoltage, BatteryCurrent, BatteryTemperature, SID);
 
     // Send the message via interface type
-    if (interfaceType == "Actisense") {
+    if (binarySerialSelected()) {
         // Send the message via NMEA2000
-        if (sendActisenseMessage(N2kMsg)) {
+        if (sendBinaryMessage(N2kMsg)) {
             //qDebug() << "PGN 127508 sent successfully";
         } else {
             qWarning() << "Failed to send PGN 127508";
@@ -1330,9 +1342,9 @@ bool Nmea2000Handler::SendPgn128259(unsigned char &SID, double &WaterReferenced,
     SetN2kPGN128259(N2kMsg, SID, WaterReferenced, GroundReferenced, SWRT);
 
     // Send the message via interface type
-    if (interfaceType == "Actisense") {
+    if (binarySerialSelected()) {
         // Send the message via NMEA2000
-        if (sendActisenseMessage(N2kMsg)) {
+        if (sendBinaryMessage(N2kMsg)) {
             //qDebug() << "PGN 128259 sent successfully";
         } else {
             qWarning() << "Failed to send PGN 128259";
@@ -1389,9 +1401,9 @@ bool Nmea2000Handler::SendPgn128267(unsigned char &SID, double &DepthBelowTransd
     SetN2kPGN128267(N2kMsg, SID, DepthBelowTransducer, Offset, Range);
 
     // Send the message via interface type
-    if (interfaceType == "Actisense") {
+    if (binarySerialSelected()) {
         // Send the message via NMEA2000
-        if (sendActisenseMessage(N2kMsg)) {
+        if (sendBinaryMessage(N2kMsg)) {
             //qDebug() << "PGN 128267 sent successfully";
         } else {
             qWarning() << "Failed to send PGN 128267";
@@ -1448,9 +1460,9 @@ bool Nmea2000Handler::SendPgn129025(double &Latitude, double &Longitude)
     SetN2kPGN129025(N2kMsg, Latitude, Longitude);
 
     // Send the message via interface type
-    if (interfaceType == "Actisense") {
+    if (binarySerialSelected()) {
         // Send the message via NMEA2000
-        if (sendActisenseMessage(N2kMsg)) {
+        if (sendBinaryMessage(N2kMsg)) {
             //qDebug() << "PGN 129025 sent successfully";
         } else {
             qWarning() << "Failed to send PGN 129025";
@@ -1503,9 +1515,9 @@ bool Nmea2000Handler::SendPgn129026(unsigned char &SID, tN2kHeadingReference &re
     SetN2kPGN129026(N2kMsg, SID, ref, COG, SOG);
 
     // Send the message via interface type
-    if (interfaceType == "Actisense") {
+    if (binarySerialSelected()) {
         // Send the message via NMEA2000
-        if (sendActisenseMessage(N2kMsg)) {
+        if (sendBinaryMessage(N2kMsg)) {
             //qDebug() << "PGN 129026 sent successfully";
         } else {
             qWarning() << "Failed to send PGN 129026";
@@ -1562,9 +1574,9 @@ bool Nmea2000Handler::SendPgn129283(unsigned char &SID, tN2kXTEMode &XTEMode, bo
     SetN2kPGN129283(N2kMsg, SID, XTEMode, NavigationTerminated, XTE);
 
     // Send the message via interface type
-    if (interfaceType == "Actisense") {
+    if (binarySerialSelected()) {
         // Send the message via NMEA2000
-        if (sendActisenseMessage(N2kMsg)) {
+        if (sendBinaryMessage(N2kMsg)) {
             //qDebug() << "PGN 129283 sent successfully";
         } else {
             qWarning() << "Failed to send PGN 129283";
@@ -1650,9 +1662,9 @@ bool Nmea2000Handler::SendPgn129284(unsigned char &SID,
                     WaypointClosingVelocity);
 
     // Send the message via interface type
-    if (interfaceType == "Actisense") {
+    if (binarySerialSelected()) {
         // Send the message via NMEA2000
-        if (sendActisenseMessage(N2kMsg)) {
+        if (sendBinaryMessage(N2kMsg)) {
             //qDebug() << "PGN 129284 sent successfully";
         } else {
             qWarning() << "Failed to send PGN 129284";
@@ -1777,9 +1789,9 @@ bool Nmea2000Handler::SendPgn129029(unsigned char &SID,
                     AgeOfCorrection);
 
     // Send the message via interface type
-    if (interfaceType == "Actisense") {
+    if (binarySerialSelected()) {
         // Send the message via NMEA2000
-        if (sendActisenseMessage(N2kMsg)) {
+        if (sendBinaryMessage(N2kMsg)) {
             //qDebug() << "PGN 129029 sent successfully";
         } else {
             qWarning() << "Failed to send PGN 129029";
@@ -1880,9 +1892,9 @@ bool Nmea2000Handler::SendPgn129026(double COG, double SOG, tN2kHeadingReference
     SetN2kPGN129026(N2kMsg, 1, COGReference, COG, SOG);
 
     // Send the message via interface type
-    if (interfaceType == "Actisense") {
+    if (binarySerialSelected()) {
         // Send the message via NMEA2000
-        if (sendActisenseMessage(N2kMsg)) {
+        if (sendBinaryMessage(N2kMsg)) {
             //qDebug() << "PGN 129026 sent successfully";
         } else {
             qWarning() << "Failed to send PGN 129026";
@@ -1909,9 +1921,9 @@ bool Nmea2000Handler::SendPgn129033(uint16_t &DaysSince1970, double &SecondsSinc
     SetN2kPGN129033(N2kMsg, DaysSince1970, SecondsSinceMidnight, LocalOffset);
 
     // Send the message via interface type
-    if (interfaceType == "Actisense") {
+    if (binarySerialSelected()) {
         // Send the message via NMEA2000
-        if (sendActisenseMessage(N2kMsg)) {
+        if (sendBinaryMessage(N2kMsg)) {
             //qDebug() << "PGN 129033 sent successfully";
         } else {
             qWarning() << "Failed to send PGN 129033";
@@ -1966,9 +1978,9 @@ bool Nmea2000Handler::SendPgn130310(unsigned char &SID, double &WaterTemperature
     SetN2kPGN130310(N2kMsg, SID, WaterTemperature, OutsideAmbientAirTemperature, AtmosphericPressure);
 
     // Send the message via interface type
-    if (interfaceType == "Actisense") {
+    if (binarySerialSelected()) {
         // Send the message via NMEA2000
-        if (sendActisenseMessage(N2kMsg)) {
+        if (sendBinaryMessage(N2kMsg)) {
             //qDebug() << "PGN 130310 sent successfully";
         } else {
             qWarning() << "Failed to send PGN 130310";
@@ -2051,9 +2063,9 @@ bool Nmea2000Handler::SendPgn130311(
     SetN2kPGN130311(N2kMsg, SID, TempSource, Temperature, HumiditySource, Humidity, AtmosphericPressure);
 
     // Send the message via interface type
-    if (interfaceType == "Actisense") {
+    if (binarySerialSelected()) {
         // Send the message via NMEA2000
-        if (sendActisenseMessage(N2kMsg)) {
+        if (sendBinaryMessage(N2kMsg)) {
             //qDebug() << "PGN 130311 sent successfully";
         } else {
             qWarning() << "Failed to send PGN 130311";
@@ -2116,9 +2128,9 @@ bool Nmea2000Handler::SendPgn130312(
     SetN2kPGN130312(N2kMsg, SID, TemperatureInstance, TemperatureSource, ActualTemperature, SetTemperature);
 
     // Send the message via interface type
-    if (interfaceType == "Actisense") {
+    if (binarySerialSelected()) {
         // Send the message via NMEA2000
-        if (sendActisenseMessage(N2kMsg)) {
+        if (sendBinaryMessage(N2kMsg)) {
             //qDebug() << "PGN 130312 sent successfully";
         } else {
             qWarning() << "Failed to send PGN 130312";
@@ -2178,9 +2190,9 @@ bool Nmea2000Handler::SendPgn130316(
     SetN2kPGN130316(N2kMsg, SID, TempInstance, TempSource, ActualTemperature, SetTemperature);
 
     // Send the message via interface type
-    if (interfaceType == "Actisense") {
+    if (binarySerialSelected()) {
         // Send the message via NMEA2000
-        if (sendActisenseMessage(N2kMsg)) {
+        if (sendBinaryMessage(N2kMsg)) {
             //qDebug() << "PGN 130316 sent successfully";
         } else {
             qWarning() << "Failed to send PGN 130316";
@@ -2239,9 +2251,9 @@ bool Nmea2000Handler::SendPgn130576(int8_t &PortTrimTab, int8_t &StbdTrimTab)
     SetN2kPGN130576(N2kMsg, PortTrimTab, StbdTrimTab);
 
     // Send the message via interface type
-    if (interfaceType == "Actisense") {
+    if (binarySerialSelected()) {
         // Send the message via NMEA2000
-        if (sendActisenseMessage(N2kMsg)) {
+        if (sendBinaryMessage(N2kMsg)) {
             //qDebug() << "PGN 130576 sent successfully";
         } else {
             qWarning() << "Failed to send PGN 130576";
@@ -2299,7 +2311,7 @@ bool Nmea2000Handler::sendPgn(int pgn, const QStringList &paramList, const QHash
             if(pgn==127496 || pgn==127498 || pgn==127509 || pgn==129285 || pgn==130074)emit TransmitError("Cannot encode PGN "+QString::number(pgn)+": check field values and packet capacity.");
             return false;
         }
-        if(interfaceType=="Actisense")return sendActisenseMessage(message);
+        if(binarySerialSelected())return sendBinaryMessage(message);
         if(interfaceType=="SocketCan"||interfaceType=="Waveshare USB-CAN-A"||interfaceType=="CANable SLCAN")return sendCanMessage(message);
         // No new native Signal K mappings are implied by NMEA codec support.
         if(interfaceType=="SignalK" && !property("expansionSignalKUnsupported").toBool()) {
@@ -2314,7 +2326,7 @@ bool Nmea2000Handler::sendPgn(int pgn, const QStringList &paramList, const QHash
         QMap<QString,QString> fields;
         for(const auto &parameter:paramList){const int colon=parameter.indexOf(':');if(colon<1||fields.contains(parameter.left(colon)))return false;fields.insert(parameter.left(colon),parameter.mid(colon+1));}
         tN2kMsg message;if(!WindlassStatus::encode(pgn,fields,message))return false;
-        if(interfaceType=="Actisense")return sendActisenseMessage(message);
+        if(binarySerialSelected())return sendBinaryMessage(message);
         if(interfaceType=="SocketCan" || (interfaceType=="Waveshare USB-CAN-A" || interfaceType=="CANable SLCAN"))return sendCanMessage(message);
         if(interfaceType=="SignalK") {
             if(!property("windlassSignalKUnsupported").toBool()) {
@@ -2327,7 +2339,7 @@ bool Nmea2000Handler::sendPgn(int pgn, const QStringList &paramList, const QHash
     case 129039: {
         QMap<QString,QString> fields;for(const auto &parameter:paramList){const int colon=parameter.indexOf(':');if(colon<1||fields.contains(parameter.left(colon)))return false;fields.insert(parameter.left(colon),parameter.mid(colon+1));}
         tN2kMsg message;if(!AisClassBPosition129039::encode(fields,message))return false;
-        if(interfaceType=="Actisense")return sendActisenseMessage(message);
+        if(binarySerialSelected())return sendBinaryMessage(message);
         if(interfaceType=="SocketCan" || (interfaceType=="Waveshare USB-CAN-A" || interfaceType=="CANable SLCAN"))return sendCanMessage(message);
         if(interfaceType=="SignalK")return signalK->publishAis(pgn,fields,sampleTimes);
         return false;
@@ -2336,7 +2348,7 @@ bool Nmea2000Handler::sendPgn(int pgn, const QStringList &paramList, const QHash
         QMap<QString,QString> fields;
         for(const auto &parameter:paramList){const int colon=parameter.indexOf(':');if(colon<1 || fields.contains(parameter.left(colon)))return false;fields.insert(parameter.left(colon),parameter.mid(colon+1));}
         tN2kMsg message;if(!AisClassBStatic129810::encode(fields,message))return false;
-        if(interfaceType=="Actisense")return sendActisenseMessage(message);
+        if(binarySerialSelected())return sendBinaryMessage(message);
         if(interfaceType=="SocketCan" || (interfaceType=="Waveshare USB-CAN-A" || interfaceType=="CANable SLCAN"))return sendCanMessage(message);
         if(interfaceType=="SignalK")return signalK->publishAis(pgn,fields,sampleTimes);
         return false;
@@ -2350,7 +2362,7 @@ bool Nmea2000Handler::sendPgn(int pgn, const QStringList &paramList, const QHash
         }
         tN2kMsg message;
         if (!AisClassBStatic129809::encode(fields, message)) return false;
-        if (interfaceType == "Actisense") return sendActisenseMessage(message);
+        if (binarySerialSelected()) return sendBinaryMessage(message);
         if (interfaceType == "Network NMEA2000" || interfaceType == "SocketCan" || (interfaceType == "Waveshare USB-CAN-A" || interfaceType == "CANable SLCAN")) return sendCanMessage(message);
         if (interfaceType == "SignalK") return signalK->publishAis(pgn,fields,sampleTimes);
         return false;
@@ -3407,7 +3419,7 @@ bool Nmea2000Handler::sendPgn(int pgn, const QStringList &paramList, const QHash
         tN2kMsg message;
         if (pgn == 130306) SetN2kPGN130306(message, fields["SID"], fields["WindSpeed"], fields["WindAngle"], tN2kWindReference(int(fields["WindReference"])));
         else SetN2kPGN130313(message, fields["SID"], fields["HumidityInstance"], tN2kHumiditySource(int(fields["HumiditySource"])), fields["ActualHumidity"], fields["SetHumidity"]);
-        if (interfaceType == "Actisense") return sendActisenseMessage(message);
+        if (binarySerialSelected()) return sendBinaryMessage(message);
         if (interfaceType == "Network NMEA2000" || interfaceType == "SocketCan" || (interfaceType == "Waveshare USB-CAN-A" || interfaceType == "CANable SLCAN")) return sendCanMessage(message);
         if (interfaceType == "SignalK") return mode == Sender && signalK->publish(message);
         return false;
@@ -3609,6 +3621,7 @@ bool Nmea2000Handler::routeServiceActive() const {return routeAuthorized || (dis
 void Nmea2000Handler::setMode(Mode mode)
 {
     if(this->mode!=mode){endRouteService(true);networkSession->revoke();}
+    if (mode != Sender) ydnuSession->authorize(false);
     if (mode != Sender) signalK->stop();
     const bool changed = this->mode != mode;
     const bool enteringViewer = mode == Viewer && changed;
@@ -3631,8 +3644,11 @@ void Nmea2000Handler::synchronizeDiagnosticContext()
     if(interfaceType=="Network NMEA2000") live=networkSession->connected();
     else if(interfaceType=="SocketCan") live=socketSession->state()==SocketCanSession::Initializing || socketSession->state()==SocketCanSession::Ready;
     else if(interfaceType=="CANable SLCAN" || interfaceType=="Waveshare USB-CAN-A") live=IsWaveshareActive();
+    else if (interfaceType == TransportCapabilities::ydnu) live = ydnuSession->connected();
     else if(interfaceType=="Actisense") live=serialPort->isOpen();
-    diagnosticState->setSession(interfaceType+ (live?"/connected":"/inactive"),interfaceType+(live?" - connected":" - inactive / injected replay"));
+    const auto transport = interfaceType == TransportCapabilities::ydnu ? ydnuSession->transportName() : interfaceType;
+    diagnosticState->setSession(transport + (live ? "/connected" : "/inactive"),
+                                transport + (live ? " - connected" : " - inactive / injected replay"));
 }
 
 void Nmea2000Handler::nmea2000MessageReceived(const tN2kMsg &N2kMsg)
@@ -3641,7 +3657,8 @@ void Nmea2000Handler::nmea2000MessageReceived(const tN2kMsg &N2kMsg)
     const auto diagnosticKey=diagnosticState->observe(N2kMsg);
     const auto diagnostic=diagnosticState->message(diagnosticKey);
     if(diagnostic.malformed)qWarning().noquote()<<"Malformed received NMEA2000 PGN:"<<N2kMsg.PGN<<diagnostic.status;
-    ApplicationLog::n2k("RX",interfaceType,N2kMsg,"transport-received");
+    ApplicationLog::n2k("RX", interfaceType == TransportCapabilities::ydnu ? ydnuSession->transportName() : interfaceType,
+                        N2kMsg, "transport-received");
     emit RouteServiceMessage(N2kMsg);
     if (mode != Viewer) {
         return;
@@ -3776,8 +3793,22 @@ void Nmea2000Handler::nmea2000MessageReceived(const tN2kMsg &N2kMsg)
     }
 }
 
-bool Nmea2000Handler::sendActisenseMessage(const tN2kMsg &message)
+bool Nmea2000Handler::binarySerialSelected() const
 {
+    return interfaceType == "Actisense" || interfaceType == TransportCapabilities::ydnu;
+}
+
+bool Nmea2000Handler::sendBinaryMessage(const tN2kMsg &message)
+{
+    if (interfaceType == TransportCapabilities::ydnu) {
+        const bool accepted = mode == Sender && ydnuSession->send(message);
+        ApplicationLog::n2k("TX", ydnuSession->transportName(), message, accepted ? "software-accepted" : "rejected");
+        if (!accepted && ydnuSession->connected()) {
+            ydnuSession->authorize(false);
+            emit TransmitError(tr("YDNU-02 rejected the message. Check Setup and Enable Sending."));
+        }
+        return accepted;
+    }
     if (!TransportCapabilities::canTransmit(interfaceType)) {
         emit TransmitError(TransportCapabilities::actisenseNotice());
         return false;
