@@ -25,6 +25,8 @@
 #include <QtTest>
 #include "viewer_test_driver.h"
 #include <QAction>
+#include <QCheckBox>
+#include <QSpinBox>
 #include <QTemporaryDir>
 #include <QMessageBox>
 #include "appsettings.h"
@@ -96,6 +98,26 @@ private slots:
         tN2kMsg raw; raw.SetPGN(129025); raw.AddByte(1);
         QCOMPARE(adapter.SendMessage(raw), TransportCapabilities::experimentalActisenseTx);
         if (!TransportCapabilities::experimentalActisenseTx) QVERIFY(direct.output.isEmpty());
+    }
+    void debugSerialBench() {
+        auto *port = new PolicyPort;
+        MainWindow w(nullptr, port);
+        w.show();
+        auto *action = w.findChild<QAction *>("actionSerialBench");
+#ifdef QT_DEBUG
+        QVERIFY(action);
+        action->trigger();
+        auto *dialog = w.findChild<QDialog *>("serialBench");
+        QVERIFY(dialog);
+        dialog->findChild<QSpinBox *>("benchRpm")->setValue(1645);
+        dialog->findChild<QCheckBox *>("benchArm")->click();
+        dialog->findChild<QPushButton *>("benchOnce")->click();
+        QCOMPARE(port->output, QByteArray::fromHex("1002940e0200f201ff0800b419000000ffff971003"));
+        dialog->reject();
+#else
+        QVERIFY(!action);
+        QVERIFY(port->output.isEmpty());
+#endif
     }
     void setupAndAuthorization() {
         QTimer modalWatchdog;

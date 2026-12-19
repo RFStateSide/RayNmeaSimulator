@@ -24,6 +24,7 @@
 
 #include "nmea2000_actisense.h"
 #include "transportcapabilities.h"
+#include "applicationlog.h"
 #include <QDateTime>
 #include <QDebug>
 #include <QThread>
@@ -130,6 +131,9 @@ bool NMEA2000_Actisense::SendMessage(const tN2kMsg &N2kMsg)
                          {"payload_hex", QString::fromLatin1(QByteArray(reinterpret_cast<const char *>(N2kMsg.Data), N2kMsg.DataLen).toHex())},
                          {"frame_hex", QString::fromLatin1(message.toHex())}, {"length", message.size()}});
     qint64 bytesWritten = serialPort.write(message);
+#ifdef QT_DEBUG
+    ApplicationLog::serialWrite("Actisense", N2kMsg.PGN, message, bytesWritten);
+#endif
     if (bytesWritten > 0) acceptedBytes += bytesWritten;
     trace("accepted", {{"sequence", sequence}, {"count", bytesWritten}, {"error", int(serialPort.error())}});
     if (bytesWritten != message.size()) {

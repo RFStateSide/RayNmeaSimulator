@@ -55,9 +55,37 @@ priority, payload hex, direction, transport, timestamp and software acceptance
 stage. NMEA0183 serial records include original sentence bytes/checksum status on
 RX and Qt buffer acceptance on TX. RX recording is independent of Viewer display.
 Raw validated 29-bit CAN RX is available for Waveshare, CANable SLCAN, Network
-NMEA2000 and Linux SocketCAN. Actisense exposes logical messages only. Raw CAN TX
-is not captured. Automatic protocol-management TX is not a complete wire trace.
+NMEA2000 and Linux SocketCAN. Raw CAN TX is not captured. Automatic protocol-management TX is not a complete wire trace.
 Software acceptance does not prove physical CAN transmission or receiver delivery.
+
+Debug serial bench
+------------------
+Use only an isolated test backbone with a physical disconnect at hand. The
+NGT-1 can repeat malformed frames even after the port closes. Start independent
+monitoring first. In Viewer on the CANable host, record NMEA2000 RX with raw CAN
+frames enabled. Check Signal K Data Browser for engine updates. Use raw CAN
+counts to detect repetition because a latest-value display can hide duplicates.
+
+On the sender, leave normal Sending stopped. In Generate, use Actisense with
+0x94 or the YDNU-02 interface with its experimental TX option checked. Enable
+Capture TX submissions, Capture NMEA2000 and the raw frames/bytes option.
+Start Traffic Recording under Tools > Application Log. Open Debug / Test >
+Serial engine test (PGN 127488). Set instance 0 and 1645 RPM, confirm the
+isolated bench and choose Send Once. Verify one frame with payload
+00 b4 19 00 00 00 ff ff at CANable. Confirm that no repetitions follow.
+Stop and disconnect the gateway immediately on unexpected traffic. Only after
+a clean result, consider instance 1 at 2219 RPM (01 ac 22 00 00 00 ff ff)
+or Send 5 at 1 Hz. Each run needs fresh authorization. Close or F12 cancels
+pending requests. Neither can retract bytes already handed to the driver.
+
+In Debug, the raw option also records Actisense and YDNU-02 message writes
+when NMEA2000 TX recording is enabled. Search traffic.jsonl for serial-write.
+frame_hex contains the complete escaped serial buffer passed to Qt, including
+framing and checksum. accepted_bytes is the write return value (-1 for error).
+length is the requested byte count. command is decimal (148 for BST-94).
+These records supplement logical nmea2000-message entries. Count each request
+once. They exclude connection initialization and are not USB wire captures.
+Release retains logical TX recording only on permitted NMEA2000 transports.
 
 Files use UTF-8 JSON Lines, schema=1; each record has UTC milliseconds, session,
 monotonic time and sequence. Traffic also has capture_generation. Logical messages,

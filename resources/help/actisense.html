@@ -9,6 +9,12 @@ BrickSuite internal Help is the instructional presentation reference, not copied
 <h2 id="configure-reception">Configure reception</h2>
 <ol><li>Stop Sending and choose Actisense in Setup → NMEA2000.</li><li>Select the intended serial port, baud and supported preamble setting for the actual adapter.</li><li>Save and inspect the connection/status and capability notice.</li><li>Use Viewer and Diagnostics for supported incoming data.</li></ol>
 <p>Release builds receive only; selecting Actisense does not enable Sending. Debug transmission is experimental because outgoing data can be corrupted. Active chartplotter route requests are disabled in both builds.</p>
+<h2 id="serial-engine-test">Debug serial engine test</h2>
+<p>Use an isolated bench with a physical disconnect available. Start independent CAN monitoring first. If the NGT-1 repeats or corrupts messages, disconnect it immediately. Repetition can persist after Stop.</p>
+<ol><li>Leave normal Sending stopped. Select Generate with Actisense using 0x94, or the YDNU-02 interface with experimental TX allowed.</li>
+<li>For binary evidence, enable TX, NMEA2000 and raw frames/bytes in logging preferences and start Traffic Recording in Tools → Application Log.</li>
+<li>Open Debug / Test → Serial engine test (PGN 127488). Check the port, engine instance and RPM. Confirm the isolated bench and choose Send Once. Verify one correct message on the independent receiver before considering Send 5 at 1 Hz.</li>
+<li>Close or F12 cancels remaining requests. Search the traffic log for <b>serial-write</b> to compare submitted bytes and Qt acceptance with the receiver. This does not prove physical delivery.</li></ol>
 <h2 id="avoid-unsafe-workarounds">Avoid unsafe workarounds</h2>
 <p>For ordinary transmission, choose another supported output. Do not change baud, framing or instrument values to work around corrupted Actisense output.</p>
 

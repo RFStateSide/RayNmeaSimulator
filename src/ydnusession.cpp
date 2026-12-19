@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "ydnusession.h"
 #include "transportcapabilities.h"
+#include "applicationlog.h"
 #include <QFileInfo>
 #include <QSerialPortInfo>
 #include <algorithm>
@@ -113,7 +114,13 @@ bool YdnuSession::send(const tN2kMsg &msg)
     const auto frame = ActisenseCodec::encode(request, 0x94);
     if (port->bytesToWrite() > 16384) return fail(tr("Output backlog. Reconnect in Setup."));
     const auto size = static_cast<qint64>(frame.size);
-    if (!size || port->write(reinterpret_cast<const char *>(frame.bytes.data()), size) != size) {
+    if (!size) return false;
+    const auto *bytes = reinterpret_cast<const char *>(frame.bytes.data());
+    const auto written = port->write(bytes, size);
+#ifdef QT_DEBUG
+    ApplicationLog::serialWrite(identity, msg.PGN, QByteArray::fromRawData(bytes, size), written);
+#endif
+    if (written != size) {
         if (active) fail(tr("Incomplete write. Reconnect in Setup."));
         return false;
     }

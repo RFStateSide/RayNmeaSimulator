@@ -27,6 +27,7 @@ set(RAYNMEA_SOURCES
     "${PROJECT_SOURCE_DIR}/src/helper.cpp"
     "${PROJECT_SOURCE_DIR}/src/maincontroller.cpp"
     "${PROJECT_SOURCE_DIR}/src/mainwindow.cpp"
+    "${PROJECT_SOURCE_DIR}/src/serialbench.cpp"
     "${PROJECT_SOURCE_DIR}/src/movevesselsimulator.cpp"
     "${PROJECT_SOURCE_DIR}/src/n2khelper.cpp"
     "${PROJECT_SOURCE_DIR}/src/nationaldatabuoycenter.cpp"

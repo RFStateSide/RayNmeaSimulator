@@ -321,6 +321,11 @@ MainWindow::MainWindow(QWidget *parent, QSerialPort *actisensePort, QSerialPort 
     });
 #ifndef QT_DEBUG
     ui->menuTest->menuAction()->setVisible(false);
+#else
+    ui->menuTest->addSeparator();
+    auto *bench = ui->menuTest->addAction(tr("Serial engine test (PGN 127488)..."));
+    bench->setObjectName("actionSerialBench");
+    connect(bench, &QAction::triggered, this, &MainWindow::openSerialBench);
 #endif
     auto *transportStatus = new SendingStatusLabel(this);
     transportStatus->setObjectName("transportStatus");
@@ -880,6 +885,9 @@ void MainWindow::stopApplicationSending()
     {
         QScopedValueRollback<bool> guard(stoppingSending, true);
         sendingRequested = false;
+#ifdef QT_DEBUG
+        if (serialBench) serialBench->reject();
+#endif
         sendingError2000.clear();
         sendingError0183.clear();
         // Revoke commands before synchronous worker/transport notifications can
@@ -914,6 +922,9 @@ bool MainWindow::nmea0183SendingReady() const
 QString MainWindow::sendingBlocker() const
 {
     if (QApplication::arguments().contains("--no-nmea")) return tr("standalone mode (--no-nmea).");
+#ifdef QT_DEBUG
+    if (serialBench) return tr("Serial engine test open. Normal Sending disabled.");
+#endif
     if (applicationMode != Sender) return tr("Viewer mode. Select Generate to transmit.");
     if (isNmea2000Enabled && !TransportCapabilities::canTransmit(nmea2000InterfaceType)
         && nmea2000InterfaceType == "Actisense") return TransportCapabilities::actisenseNotice();
@@ -975,7 +986,11 @@ void MainWindow::updateSendingAvailability()
         && !nmeaSenderWorker->isSending() && !nmea2000Handler->routeServiceActive() && blocker.isEmpty() && canRequest);
     // A receive/standby session alone is not global Sending authorization.
     ui->actionStop_Sending->setEnabled(!stoppingSending
-        && (sendingRequested || nmeaSenderWorker->isSending() || nmea2000Handler->routeServiceActive()));
+        && (sendingRequested || nmeaSenderWorker->isSending() || nmea2000Handler->routeServiceActive()
+#ifdef QT_DEBUG
+            || serialBench
+#endif
+            ));
     ui->actionSend_Test_129026->setEnabled(diagnosticSendingAllowed());
     ui->actionSend_Test_129033->setEnabled(diagnosticSendingAllowed());
     // Configuration readiness is presentation only; it must not authorize a

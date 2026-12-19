@@ -24,6 +24,10 @@ public:
     QString transportName() const { return identity; }
     QString status() const { return state; }
     void authorize(bool enable);
+#ifdef QT_DEBUG
+    // Revoke immediately without purging the one frame just queued to Qt.
+    void finishDiagnosticWrite() { authorized = false; }
+#endif
     bool send(const tN2kMsg &msg);
 
 signals:

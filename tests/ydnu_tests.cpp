@@ -4,6 +4,9 @@
 #include <QAction>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QSpinBox>
+#include <QScopeGuard>
+#include "applicationlog.h"
 #include "appsettings.h"
 #include "dialogsetup.h"
 #include "mainwindow.h"
@@ -179,6 +182,114 @@ private slots:
         QVERIFY(port->output.contains(QByteArray(446, char(0x10))));
         msg.DataLen = 0;
         QVERIFY(!session.send(msg));
+    }
+    void serialBench() {
+        {
+            AppSettings s(APP_COMPANY, APP_NAME);
+            s.clear();
+            s.setValue("Nmea2000/Nmea2000Enabled", true);
+            s.setValue("Nmea2000/InterfaceType", TransportCapabilities::ydnu);
+            s.setValue("Nmea2000/YdnuPort", "memory");
+            s.setValue("Nmea2000/YdnuTx", true);
+        }
+        auto *port = new MemoryYdnuPort;
+        MainWindow w(nullptr, nullptr, nullptr, nullptr, {}, port);
+        w.show();
+        auto *action = w.findChild<QAction *>("actionSerialBench");
+        QCOMPARE(port->output, activation);
+        port->output.clear();
+        QTemporaryDir logs;
+        QVERIFY(logs.isValid());
+        QVERIFY(ApplicationLog::initialize(logs.path()));
+        const auto shutdown = qScopeGuard([] { ApplicationLog::shutdown(); });
+        ApplicationLog::configure({});
+        QVERIFY(ApplicationLog::startTraffic());
+        QTRY_VERIFY(ApplicationLog::recording());
+#ifdef QT_DEBUG
+        QVERIFY(action);
+        auto *start = w.findChild<QAction *>("actionStart_Sending");
+        action->trigger();
+        auto *dialog = w.findChild<QDialog *>("serialBench");
+        QVERIFY(dialog && dialog->isVisible());
+        QVERIFY(!start->isEnabled());
+        auto *arm = dialog->findChild<QCheckBox *>("benchArm");
+        auto *once = dialog->findChild<QPushButton *>("benchOnce");
+        auto *five = dialog->findChild<QPushButton *>("benchFive");
+        auto *rpm = dialog->findChild<QSpinBox *>("benchRpm");
+        auto *engine = dialog->findChild<QSpinBox *>("benchInstance");
+        QVERIFY(arm && once && five && rpm && engine);
+        QVERIFY(!once->isEnabled() && !five->isEnabled());
+        QVERIFY(port->output.isEmpty());
+        rpm->setValue(1645);
+        arm->click();
+        once->click();
+        const auto first = QByteArray::fromHex("1002940e0200f201ff0800b419000000ffff971003");
+        QCOMPARE(port->output, first);
+        QVERIFY(!arm->isChecked() && !once->isEnabled());
+        QVERIFY(!start->isChecked());
+        QVERIFY(ApplicationLog::flush());
+        QFile file(ApplicationLog::filePath(true));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        int serial = 0, logical = 0;
+        while (!file.atEnd()) {
+            const auto row = QJsonDocument::fromJson(file.readLine()).object();
+            if (row["kind"] == "nmea2000-message") ++logical;
+            if (row["kind"] != "serial-write") continue;
+            ++serial;
+            QCOMPARE(row["frame_hex"].toString().toLatin1(), first.toHex());
+            QCOMPARE(row["accepted_bytes"].toInt(), 21);
+            QCOMPARE(row["pgn"].toInt(), 127488);
+        }
+        QCOMPARE(serial, 1);
+        QCOMPARE(logical, 1);
+        auto config = ApplicationLog::options();
+        config.rawCan = false;
+        ApplicationLog::configure(config);
+        engine->setValue(1);
+        rpm->setValue(2219);
+        const auto second = QByteArray::fromHex("1002940e0200f201ff0801ac22000000ffff951003");
+        arm->click();
+        five->click();
+        QVERIFY(!rpm->isEnabled() && !arm->isEnabled());
+        QCOMPARE(port->output, first + second);
+        QTRY_VERIFY_WITH_TIMEOUT(arm->isEnabled(), 6500);
+        QCOMPARE(port->output, first + second.repeated(5));
+        QVERIFY(ApplicationLog::flush());
+        QVERIFY(!file.readAll().contains("serial-write"));
+        arm->click();
+        five->click();
+        QTest::keyClick(dialog, Qt::Key_F12);
+        QTest::qWait(1200);
+        QCOMPARE(port->output, first + second.repeated(6));
+        QVERIFY(start->isEnabled() && !start->isChecked());
+        action->trigger();
+        dialog = w.findChild<QDialog *>("serialBench");
+        QVERIFY(dialog);
+        dialog->findChild<QCheckBox *>("benchArm")->click();
+        config.rawCan = true;
+        ApplicationLog::configure(config);
+        port->shortWrite = true;
+        dialog->findChild<QPushButton *>("benchFive")->click();
+        QVERIFY(!port->isOpen() && !dialog->isVisible());
+        QVERIFY(ApplicationLog::flush());
+        const auto failed = file.readAll();
+        QVERIFY(failed.contains("short-write"));
+        QVERIFY(failed.contains("\"accepted_bytes\":20"));
+        const auto stopped = port->output;
+        QTest::qWait(1100);
+        QCOMPARE(port->output, stopped);
+#else
+        QVERIFY(!action);
+        auto *h = w.findChild<Nmea2000Handler *>();
+        w.findChild<QAction *>("actionStart_Sending")->trigger();
+        QVERIFY(h->sendTestPgn129026());
+        QVERIFY(ApplicationLog::flush());
+        QFile file(ApplicationLog::filePath(true));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const auto data = file.readAll();
+        QVERIFY(data.contains("nmea2000-message"));
+        QVERIFY(!data.contains("serial-write"));
+#endif
     }
     void setupStartStop() {
         {

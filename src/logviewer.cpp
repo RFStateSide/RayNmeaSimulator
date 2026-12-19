@@ -81,6 +81,10 @@ QString readableRecord(const QJsonObject &o)
     if (kind == "capture-session")
         return o["utc"].toString() + " Capture session — schema 1, Qt " + o["qt"].toString() + "; " +
                o["delivery_semantics"].toString();
+    if (kind == "serial-write")
+        return prefix + QString("Serial PGN=%1 accepted=%2/%3 %4 ")
+            .arg(o["pgn"].toInt()).arg(o["accepted_bytes"].toInt())
+            .arg(o["length"].toInt()).arg(o["status"].toString()) + o["frame_hex"].toString();
     if (kind == "can-frame")
         prefix += "CAN frame id=0x" + o["id"].toString() + QString(" dlc=%1 ").arg(o["dlc"].toInt());
     else if (kind == "nmea2000-message")
@@ -122,7 +126,11 @@ LoggingPreferences::LoggingPreferences(QWidget *parent) : QWidget(parent)
     tx = check(tr("Capture TX submissions"), "loggingTX");
     n2k = check(tr("Capture NMEA2000"), "loggingNMEA2000");
     n183 = check(tr("Capture NMEA0183"), "loggingNMEA0183");
+#ifdef QT_DEBUG
+    raw = check(tr("Include raw CAN RX and binary gateway TX bytes"), "loggingRawCAN");
+#else
     raw = check(tr("Include available raw CAN RX frames (TX is logical only)"), "loggingRawCAN");
+#endif
     applicationSize = new QSpinBox(this);
     applicationSize->setRange(1, 16);
     applicationSize->setSuffix(tr(" MiB per file"));

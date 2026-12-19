@@ -74,6 +74,9 @@ bool flush(int timeoutMs = 3000); // For orderly shutdown/tests, never used in t
 void retryApplication();
 void n2k(const char *direction, const QString &transport, const tN2kMsg &, const QString &status,
          int sessionSource = -1);
+#ifdef QT_DEBUG
+void serialWrite(const QString &transport, quint32 pgn, const QByteArray &frame, qint64 accepted);
+#endif
 void sentence(const char *direction, const QString &transport, const QByteArray &, const QString &status);
 void canFrame(const char *direction, const QString &transport, quint32 id, quint8 length,
               const unsigned char *data);

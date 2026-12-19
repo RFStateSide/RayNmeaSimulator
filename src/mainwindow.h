@@ -108,6 +108,10 @@ private:
     bool nmea2000SendingReady() const;
     bool nmea0183SendingReady() const;
     bool diagnosticSendingAllowed() const;
+#ifdef QT_DEBUG
+    QDialog *serialBench = nullptr;
+    void openSerialBench();
+#endif
     void sendingFailed(const QString &message, bool nmea2000 = true);
     QLabel *sendingStatus = nullptr;
     bool showTooltips = true;

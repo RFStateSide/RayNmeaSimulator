@@ -817,6 +817,9 @@ bool startTraffic()
                    {"qt", qVersion()},
                    {"application_version", QCoreApplication::applicationVersion()},
                    {"raw_tx", "not-captured"},
+#ifdef QT_DEBUG
+                   {"binary_serial_tx", "subject to raw, TX and NMEA2000 filters"},
+#endif
                    {"delivery_semantics", "Software observations do not confirm physical delivery"}},
                   Capture{s, s->wire.generation()});
     event("raynmea.app", "Traffic recording requested (private vessel data)");
@@ -943,6 +946,20 @@ void n2k(const char *direction, const QString &transport, const tN2kMsg &m, cons
                                                  .toHex())}},
         capture);
 }
+#ifdef QT_DEBUG
+void serialWrite(const QString &transport, quint32 pgn, const QByteArray &frame, qint64 accepted)
+{
+    const auto capture = captureFor("TX", true, true);
+    if (!capture) return;
+    trafficRecord({{"kind", "serial-write"}, {"direction", "TX"}, {"protocol", "NMEA2000"},
+                   {"transport", transport}, {"pgn", int(pgn)},
+                   {"command", int(static_cast<unsigned char>(frame.at(2)))},
+                   {"frame_hex", QString::fromLatin1(frame.toHex())},
+                   {"length", frame.size()}, {"accepted_bytes", accepted},
+                   {"status", accepted == frame.size() ? "software-accepted" :
+                              accepted < 0 ? "write-error" : "short-write"}}, capture);
+}
+#endif
 void sentence(const char *direction, const QString &transport, const QByteArray &data, const QString &status)
 {
     const auto capture = captureFor(direction, false, false);
