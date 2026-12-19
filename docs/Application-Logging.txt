@@ -67,7 +67,8 @@ frames enabled. Check Signal K Data Browser for engine updates. Use raw CAN
 counts to detect repetition because a latest-value display can hide duplicates.
 
 On the sender, leave normal Sending stopped. In Generate, use Actisense with
-0x94 or the YDNU-02 interface with its experimental TX option checked. Enable
+0x94 or the YDNU-02 interface. Only a recognized NGT-1 on the YDNU-02 path
+requires the separate Debug NGT-1 TX checkbox. Enable
 Capture TX submissions, Capture NMEA2000 and the raw frames/bytes option.
 Start Traffic Recording under Tools > Application Log. Open Debug / Test >
 Serial engine test (PGN 127488). Set instance 0 and 1645 RPM, confirm the

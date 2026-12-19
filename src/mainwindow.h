@@ -173,7 +173,7 @@ private:
     NetworkCanConfig networkCanConfig;
     SignalKConfig signalKConfig;
     QString ydnuPort;
-    bool ydnuTx = false;
+    bool ydnuDebugNgtTx = false;
     QString actisensePort = "None";
     QString actisenseBaudRate = "115200";
     QString actisensePreamble = "0x94";

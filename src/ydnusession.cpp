@@ -59,7 +59,7 @@ bool YdnuSession::fail(const QString &reason)
     return false;
 }
 
-bool YdnuSession::open(const QString &name, bool allowTx)
+bool YdnuSession::open(const QString &name, bool allowDebugNgtTx)
 {
     disconnectPort();
     identity = TransportCapabilities::ydnu;
@@ -81,10 +81,10 @@ bool YdnuSession::open(const QString &name, bool allowTx)
     if (port->write(activation) != activation.size())
         return fail(tr("N2K activation write failed."));
     active = true;
-    txAllowed = allowTx;
+    txAllowed = !actisense || allowDebugNgtTx;
     identity = actisense ? QStringLiteral("NGT-1 on YDNU-02 path (Debug)") : TransportCapabilities::ydnu;
-    qInfo().noquote() << identity << "binary session opened, experimental TX permitted:" << txAllowed;
-    state = identity + (allowTx ? tr(" port open (experimental TX allowed)")
+    qInfo().noquote() << identity << "binary session opened, TX permitted:" << txAllowed;
+    state = identity + (txAllowed ? tr(" port open (TX available)")
                                : tr(" port open (receive only)"));
     emit changed();
     return true;

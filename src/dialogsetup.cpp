@@ -178,13 +178,13 @@ DialogSetup::DialogSetup(QWidget *parent)
     ydnuPort->setObjectName("ydnuPort");
     SerialPortDiscovery::initialize(ydnuPort);
     ydnuForm->addRow(tr("YDNU-02 USB port"), ydnuPort);
-    ydnuTx = new QCheckBox(tr("Allow experimental YDNU-02 transmission"), ydnuBox);
-    ydnuTx->setObjectName("ydnuTx");
-    ydnuForm->addRow(ydnuTx);
     auto *ydnuNote = new QLabel(tr("Use the YDNU-02 in AUTO or N2K mode. "
         "Save opens the port and requests binary N2K without changing stored settings. "
         "Use an isolated test network. Generate and Enable Sending are required for transmission."), ydnuBox);
 #ifdef QT_DEBUG
+    ydnuDebugNgtTx = new QCheckBox(tr("Allow experimental NGT-1 TX on this interface (Debug only)"), ydnuBox);
+    ydnuDebugNgtTx->setObjectName("ydnuDebugNgtTx");
+    ydnuForm->addRow(ydnuDebugNgtTx);
     ydnuNote->setText(ydnuNote->text() + tr(" Debug also permits NGT-1 bench comparisons. "
         "NGT-1 output may repeat after Stop. Keep a physical disconnect available."));
 #endif
@@ -743,7 +743,9 @@ void DialogSetup::loadSavedSettings()
     wavesharePort->setCurrentText(settings.value("WavesharePort", "None").toString());
     const auto wave = WaveshareConfig::load(settings);
     ydnuPort->setCurrentText(settings.value("YdnuPort", "None").toString());
-    ydnuTx->setChecked(settings.value("YdnuTx", false).toBool());
+#ifdef QT_DEBUG
+    ydnuDebugNgtTx->setChecked(settings.value("YdnuDebugNgtTx", false).toBool());
+#endif
     canablePort->setCurrentText(settings.value("CanablePort", "None").toString());
     const auto canable = WaveshareConfig::load(settings, "Canable");
     canableIdentity->setValue(canable.uniqueNumber); canableSource->setValue(canable.preferredSource);
@@ -891,7 +893,9 @@ bool DialogSetup::saveSettings()
     settings.setValue("SocketCanInterface",socketCanName->text());
     settings.setValue("SocketCanUniqueNumber",socketCanIdentity->value());
     settings.setValue("YdnuPort", ydnuPort->currentText().trimmed());
-    settings.setValue("YdnuTx", ydnuTx->isChecked());
+#ifdef QT_DEBUG
+    settings.setValue("YdnuDebugNgtTx", ydnuDebugNgtTx->isChecked());
+#endif
     settings.setValue("CanablePort", canablePort->currentText().trimmed());
     settings.setValue("CanableUniqueNumber", canableIdentity->value());
     settings.setValue("CanablePreferredSource", canableSource->value());

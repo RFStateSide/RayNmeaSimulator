@@ -17,7 +17,7 @@ class YdnuSession final : public QObject {
 public:
     explicit YdnuSession(QObject *parent, YdnuPort *ownedPort = nullptr);
     ~YdnuSession() override;
-    bool open(const QString &name, bool allowTx);
+    bool open(const QString &name, bool allowDebugNgtTx = false);
     void close();
     bool connected() const { return active && port->isOpen(); }
     bool canStart() const { return connected() && txAllowed; }

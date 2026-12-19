@@ -596,7 +596,9 @@ void MainWindow::loadSettings()
     if (!signalCredential.success) credentialNotices << "Signal K: " + signalCredential.error;
 
     ydnuPort = settings.value("YdnuPort", "None").toString();
-    ydnuTx = settings.value("YdnuTx", false).toBool();
+#ifdef QT_DEBUG
+    ydnuDebugNgtTx = settings.value("YdnuDebugNgtTx", false).toBool();
+#endif
     actisensePort = settings.value("ActisensePort", "None").toString();
     const QString serialPrefix = nmea2000InterfaceType == "CANable SLCAN" ? "Canable" : "Waveshare";
     wavesharePort = settings.value(serialPrefix + "Port", "None").toString();
@@ -699,7 +701,7 @@ void MainWindow::initilizeOthers()
     nmea2000Handler->setMode(applicationMode);
     if (isNmea2000Enabled) {
         if (nmea2000InterfaceType == TransportCapabilities::ydnu) {
-            nmea2000Handler->ydnu()->open(ydnuPort, ydnuTx);
+            nmea2000Handler->ydnu()->open(ydnuPort, ydnuDebugNgtTx);
         } else if (nmea2000InterfaceType == "Actisense") {
             nmea2000Handler->InitializeActisense(actisensePort, helper::GetBaudRateFromString(actisenseBaudRate), actisensePreamble);
         } else if (nmea2000InterfaceType == "Network NMEA2000") {

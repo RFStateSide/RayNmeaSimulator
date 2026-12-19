@@ -63,6 +63,12 @@ private slots:
         QVERIFY(!session.send(msg));
         QVERIFY(!port->isOpen() && port->output.isEmpty());
 #else
+        QVERIFY(session.open("memory"));
+        QVERIFY(!session.canStart());
+        session.authorize(true);
+        QVERIFY(!session.send(msg));
+        QCOMPARE(port->output, activation);
+        port->output.clear();
         QVERIFY(session.open("memory", true));
         QVERIFY(session.status().contains("NGT-1"));
         QVERIFY(session.transportName().contains("NGT-1"));
@@ -79,9 +85,9 @@ private slots:
         h.SetInterfaceType(TransportCapabilities::ydnu);
         h.setMode(Viewer);
         QSignalSpy received(&h, &Nmea2000Handler::RcvdPgn);
-        QVERIFY(h.ydnu()->open("memory", false));
+        QVERIFY(h.ydnu()->open("memory"));
         QCOMPARE(port->output, activation);
-        QVERIFY(!h.ydnu()->canStart());
+        QVERIFY(h.ydnu()->canStart());
         auto bad = position;
         bad[7] ^= 1;
         port->feed(bad + position.left(7));
@@ -92,7 +98,7 @@ private slots:
         port->feed(position.left(7));
         emit port->errorOccurred(QSerialPort::ResourceError);
         QVERIFY(!port->dtr && !port->isOpen());
-        QVERIFY(h.ydnu()->open("memory", true));
+        QVERIFY(h.ydnu()->open("memory"));
         port->feed(position.mid(7));
         QCOMPARE(received.size(), 1);
         h.SetInterfaceType("Actisense");
@@ -132,7 +138,7 @@ private slots:
             int trim = 0;
             return h.SendPgn127488(instance, rpm, boost, trim);
         };
-        QVERIFY(h.ydnu()->open("memory", true));
+        QVERIFY(h.ydnu()->open("memory"));
         QVERIFY(!send(0, 1645));
         h.ydnu()->authorize(true);
         QVERIFY(send(0, 1645));
@@ -171,10 +177,12 @@ private slots:
         tN2kMsg msg;
         msg.SetPGN(127489);
         msg.Priority = 2;
-        session.authorize(true);
         msg.AddByte(0x10);
         QVERIFY(!session.send(msg));
-        QVERIFY(session.open("memory", true));
+        session.authorize(true);
+        QVERIFY(session.send(msg));
+        QVERIFY(session.open("memory"));
+        QVERIFY(!session.send(msg));
         session.authorize(true);
         port->output.clear();
         for (int i = 1; i < tN2kMsg::MaxDataLen; ++i) msg.AddByte(0x10);
@@ -190,7 +198,6 @@ private slots:
             s.setValue("Nmea2000/Nmea2000Enabled", true);
             s.setValue("Nmea2000/InterfaceType", TransportCapabilities::ydnu);
             s.setValue("Nmea2000/YdnuPort", "memory");
-            s.setValue("Nmea2000/YdnuTx", true);
         }
         auto *port = new MemoryYdnuPort;
         MainWindow w(nullptr, nullptr, nullptr, nullptr, {}, port);
@@ -298,6 +305,7 @@ private slots:
             s.setValue("Nmea2000/Nmea2000Enabled", true);
             s.setValue("Nmea2000/InterfaceType", TransportCapabilities::ydnu);
             s.setValue("Nmea2000/YdnuPort", "memory");
+            s.setValue("Nmea2000/YdnuTx", false); // Legacy profiles need no opt-in.
             s.setValue("Nmea2000/ActisensePort", "other");
         }
         auto *port = new MemoryYdnuPort;
@@ -306,11 +314,18 @@ private slots:
         auto *start = w.findChild<QAction *>("actionStart_Sending");
         auto *h = w.findChild<Nmea2000Handler *>();
         QCOMPARE(port->output, activation);
-        QVERIFY(!start->isEnabled());
+        QVERIFY(start->isEnabled() && !start->isChecked());
+        QVERIFY(!h->sendTestPgn129026());
         w.findChild<QAction *>("actionOpen_Setup_Form")->trigger();
         auto *setup = w.findChild<DialogSetup *>();
         QCOMPARE(setup->findChild<QComboBox *>("ydnuPort")->currentText(), QString("memory"));
-        setup->findChild<QCheckBox *>("ydnuTx")->setChecked(true);
+        QVERIFY(!setup->findChild<QCheckBox *>("ydnuTx"));
+#ifdef QT_DEBUG
+        auto *ngt = setup->findChild<QCheckBox *>("ydnuDebugNgtTx");
+        QVERIFY(ngt && !ngt->isChecked());
+#else
+        QVERIFY(!setup->findChild<QCheckBox *>("ydnuDebugNgtTx"));
+#endif
         QVERIFY(QMetaObject::invokeMethod(setup, "on_pushButtonSave_clicked"));
         QVERIFY(start->isEnabled() && !start->isChecked());
         QCOMPARE(port->output, activation + activation);

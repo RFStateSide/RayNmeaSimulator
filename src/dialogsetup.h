@@ -90,7 +90,9 @@ private:
     QSpinBox *socketCanIdentity;
     QComboBox *wavesharePort;
     QComboBox *ydnuPort;
-    QCheckBox *ydnuTx;
+#ifdef QT_DEBUG
+    QCheckBox *ydnuDebugNgtTx;
+#endif
     QComboBox *canablePort;
     QSpinBox *canableIdentity, *canableSource;
     QSpinBox *waveshareIdentity, *waveshareSource;
