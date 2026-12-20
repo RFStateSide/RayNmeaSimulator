@@ -126,12 +126,13 @@ AboutDialog::AboutDialog(QWidget *parent) : QDialog(parent) {
     designation->setObjectName("aboutDesignation");bodyLayout->addWidget(designation);
     bodyLayout->addWidget(wrapped(tr("<b>Support RayNmeaSimulator</b><br>Voluntary contributions help with development, testing, documentation and maintenance."),this));
     auto *support=wrapped(tr(R"html(<a href="%1">Support RayNmeaSimulator with PayPal</a>)html").arg(QString::fromLatin1(AboutLinks::SupportUrl)),this);support->setObjectName("aboutSupport");
+    support->setWordWrap(false);
     support->setAccessibleName(tr("Support RayNmeaSimulator"));support->setFocusPolicy(Qt::StrongFocus);
     disconnect(support,&QLabel::linkActivated,this,nullptr);
     connect(support,&QLabel::linkActivated,this,[this](const QString &){
-        SupportCheckout::instance()->start(this);
+        SupportCheckout::instance()->showDialog(this);
     });
-    support->setToolTip(tr("Open the voluntary PayPal support page in your web browser. Contributions do not unlock features or services."));
+    support->setToolTip(tr("Choose how to contribute using your phone or this computer. Contributions do not unlock features or services."));
     bodyLayout->addWidget(support);
     bodyLayout->addWidget(wrapped(tr("Support is entirely voluntary. Contributions do not unlock features, technical support, warranties or other services."),this));
 

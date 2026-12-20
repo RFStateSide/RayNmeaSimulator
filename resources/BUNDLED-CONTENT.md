@@ -33,3 +33,13 @@ the actual application resources, including the approved Default.
 `raynmea_bundled_content_probe` is a build-only Qt Core verifier, checked by the
 packager and never shipped. Its output records names, descriptions, identities,
 source/resource paths and hashes in package `build-metadata.json`.
+
+## Support dialog artwork
+
+The two RF StateSide logos in `resources/branding/` come from the same
+directory in RayWn2App. The simulator's QR code is specific to this project.
+It encodes `https://rfstateside.com/support/checkout/raynmeasimulator`,
+the URL returned by `SupportCheckout::checkoutUrl()`. If the route changes,
+regenerate `support-raynmeasimulator.png` (QR error correction Q, four pixels
+per module, four-module white border) and scan the rendered Help and About
+dialog to verify that the destination matches Copy Checkout Link.

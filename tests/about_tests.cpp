@@ -24,6 +24,7 @@
 
 #include <QtTest>
 #include <QApplication>
+#include <QClipboard>
 #include <QDialogButtonBox>
 #include <QDesktopServices>
 #include <QLabel>
@@ -96,6 +97,11 @@ private slots:
         auto *support=d.findChild<QLabel*>("aboutSupport");QVERIFY(support);
         QVERIFY(support->text().contains(AboutLinks::SupportUrl));
         QVERIFY(QMetaObject::invokeMethod(support,"linkActivated",Q_ARG(QString,QString("https://unrelated.invalid/"))));
+        auto *options=d.findChild<QDialog*>("supportDialog");
+        QVERIFY(options && options->isVisible());
+        QVERIFY(opened.isEmpty());
+        auto *browser=options->findChild<QPushButton*>("supportBrowser");QVERIFY(browser);
+        browser->click();
         QTRY_COMPARE(opened,SupportCheckout::checkoutUrl());opened.clear();
         QDesktopServices::unsetUrlHandler("https");
     }
@@ -106,8 +112,25 @@ private slots:
         const int before=network.calls;
         window.findChild<QAction*>("actionSupportRayNmeaSimulator")->trigger();
         QMetaObject::invokeMethod(dialog.findChild<QLabel*>("aboutSupport"),"linkActivated",Q_ARG(QString,QString("ignored")));
+        QCOMPARE(network.calls,before);
+        auto *help=window.findChild<QDialog*>("supportDialog",Qt::FindDirectChildrenOnly);
+        auto *about=dialog.findChild<QDialog*>("supportDialog");
+        QVERIFY(help && about);
+        help->findChild<QPushButton*>("supportBrowser")->click();
+        about->findChild<QPushButton*>("supportBrowser")->click();
         QTRY_COMPARE(opened,QUrl(AboutLinks::SupportUrl)); QCOMPARE(network.calls,before+1);
         QDesktopServices::unsetUrlHandler("https");
+    }
+    void closeCancelsCheckout() {
+        QWidget owner; owner.show();
+        network.delay=-1;
+        checkout->showDialog(&owner);
+        auto *options=owner.findChild<QDialog*>("supportDialog");QVERIFY(options);
+        auto *browser=options->findChild<QPushButton*>("supportBrowser");QVERIFY(browser);
+        browser->click();QVERIFY(checkout->busy());
+        owner.hide();
+        QVERIFY(!checkout->busy());
+        QVERIFY(!options->isVisible());
     }
     void failedBrowserAndSupport() {
         AboutDialog d;QVERIFY(opened.isEmpty());
@@ -127,6 +150,14 @@ private slots:
         auto *support=d.findChild<QLabel*>("aboutSupport");QVERIFY(support->width()>=support->fontMetrics().horizontalAdvance("Support RayNmeaSimulator with PayPal"));
         const auto images=qEnvironmentVariable("RAY_ABOUT_IMAGES");
         if(!images.isEmpty()){QDir().mkpath(images);QVERIFY(d.grab().save(images+"/"+theme+".png"));}
+        checkout->showDialog(&d);
+        auto *options=d.findChild<QDialog*>("supportDialog");QVERIFY(options);
+        QVERIFY(QTest::qWaitForWindowExposed(options));
+        auto *qr=options->findChild<QLabel*>("supportQr");QVERIFY(qr);
+        QCOMPARE(qr->pixmap().size(),QSize(180,180));
+        QVERIFY(options->rect().contains(QRect(qr->mapTo(options,QPoint()),qr->size())));
+        if(!images.isEmpty())QVERIFY(options->grab().save(images+"/support-"+theme+".png"));
+        options->close();
         d.resize(560,350);QTest::qWait(30);
         QVERIFY(d.rect().contains(closeButton->mapTo(&d,QPoint(0,0))));
         QVERIFY(d.findChild<QScrollArea*>()->verticalScrollBar()->maximum()>0);
@@ -146,7 +177,21 @@ private slots:
         auto *support=window.findChild<QAction*>("actionSupportRayNmeaSimulator");QVERIFY(support);
         QCOMPARE(support->text(),QString::fromUtf8("Support…"));
         QDesktopServices::setUrlHandler("https",this,"captureUrl");
-        support->trigger();QTRY_COMPARE(this->opened,SupportCheckout::checkoutUrl());this->opened.clear();
+        const int before=network.calls;
+        support->trigger();support->trigger();
+        QCOMPARE(window.findChildren<QDialog*>("supportDialog").size(),1);
+        auto *options=window.findChild<QDialog*>("supportDialog");
+        QVERIFY(options && options->isVisible());
+        QCOMPARE(network.calls,before);QVERIFY(this->opened.isEmpty());
+        auto *copy=options->findChild<QPushButton*>("supportCopy");QVERIFY(copy);
+        if(QGuiApplication::platformName()=="offscreen"){
+            copy->click();
+            QCOMPARE(QApplication::clipboard()->text(),SupportCheckout::checkoutUrl().toString());
+            QCOMPARE(network.calls,before);
+        }
+        auto *browser=options->findChild<QPushButton*>("supportBrowser");QVERIFY(browser);
+        browser->click();
+        QTRY_COMPARE(this->opened,SupportCheckout::checkoutUrl());this->opened.clear();
         QDesktopServices::unsetUrlHandler("https");QVERIFY(!start->isChecked());
     }
     void credits() {

@@ -196,10 +196,10 @@ MainWindow::MainWindow(QWidget *parent, QSerialPort *actisensePort, QSerialPort 
     });
     auto *supportAction = helpMenu->addAction(tr("Support…"));
     supportAction->setObjectName("actionSupportRayNmeaSimulator");
-    supportAction->setStatusTip(tr("Open the voluntary PayPal support page in your web browser."));
+    supportAction->setStatusTip(tr("Choose how to contribute using your phone or this computer."));
     supportAction->setToolTip(tr("Voluntary support does not unlock features, technical support, warranties or other services."));
     connect(supportAction, &QAction::triggered, this, [this] {
-        SupportCheckout::instance()->start(this);
+        SupportCheckout::instance()->showDialog(this);
     });
     dialogSetup = new DialogSetup(this);
     dialogSetup->setProperty("rayHelpTopic", "connection-troubleshooting");

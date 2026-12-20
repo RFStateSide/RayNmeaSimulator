@@ -2,6 +2,9 @@
 <RCC>
     <qresource prefix="/">
         <file>resources/ABOUT-NOTICES.txt</file>
+        <file>resources/branding/RfssLogo1024_659.png</file>
+        <file>resources/branding/RfssLogo1024_659_white.png</file>
+        <file>resources/branding/support-raynmeasimulator.png</file>
         <file>stylesheets/Common.qss</file>
         <file>stylesheets/palettes.json</file>
         <file>stylesheets/Darkeum-Refined/Darkeum-Refined.qss</file>

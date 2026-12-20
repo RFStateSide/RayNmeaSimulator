@@ -45,6 +45,7 @@ public:
 #ifdef RAYNMEA_TESTING
     static void setTestInstance(SupportCheckout *controller);
 #endif
+    void showDialog(QWidget *origin);
     void start(QWidget *origin);
     void cancel();
     bool busy() const { return !reply.isNull(); }
