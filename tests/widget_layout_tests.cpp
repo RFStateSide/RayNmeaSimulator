@@ -53,7 +53,7 @@ void addSpacer(MainWindow &window){for(auto *sub:window.findChild<QMdiArea*>()->
  QTimer::singleShot(0,[]{for(auto *w:QApplication::topLevelWidgets())if(auto*d=qobject_cast<QDialog*>(w);d && d->isVisible() && d->findChild<QSpinBox*>())d->accept();});sub->findChild<QComboBox*>()->setCurrentIndex(1);
 }}
 QByteArray bytes(const QString &name){QFile f(name);return f.open(QIODevice::ReadOnly)?f.readAll():QByteArray();}
-QJsonObject defaults(){return QJsonDocument::fromJson(bytes("tests/fixtures/defaultLayout.json")).object();}
+QJsonObject defaults(){return QJsonDocument::fromJson(bytes(qEnvironmentVariable("RAYNMEA_TEST_DEFAULT", ":/defaults/defaultLayout.json"))).object();}
 QJsonObject navigationTemplate(){for(auto v:defaults()["layouts"].toArray())if(v.toObject()["groupName"]=="Navigation")for(auto w:v.toObject()["widgets"].toArray())if(w.toObject()["pgn"]=="129025")return w.toObject();return {};}
 QJsonObject navigation(const QJsonArray &widgets){auto root=defaults();root["layouts"]=QJsonArray{QJsonObject{{"groupName","Navigation"},{"widgets",widgets}}};return root;}
 QJsonObject instrument(int id,int row,int column,int rows=3,int columns=3){auto w=navigationTemplate();w["idX"]=id;w["row"]=row;w["column"]=column;w["rowSpan"]=rows;w["columnSpan"]=columns;return w;}
@@ -99,7 +99,16 @@ void alignedHeader(QWidget *widget){
  if(auto *check=widget->findChild<QCheckBox*>("checkBoxEnabled");check && check->isVisibleTo(widget)) {
   const auto point=check->mapTo(frame,QPoint());const auto margins=widget->layout()->contentsMargins();
   QVERIFY2(qAbs(point.x()-(frame->contentsRect().left()+margins.left()))<=1,qPrintable(context+" checkbox left"));
-  QVERIFY2(qAbs(point.y()-(frame->contentsRect().top()+margins.top()))<=1,qPrintable(context+" checkbox top "+QString::number(point.y())));
+  if (header->indexOf(check) >= 0) {
+   QVERIFY2(qAbs(point.y()-(frame->contentsRect().top()+margins.top()))<=1,qPrintable(context+" checkbox top "+QString::number(point.y())));
+  } else {
+   // Generator enable and dispatch controls share the row below the title.
+   auto *dispatch=widget->findChild<QCheckBox*>("checkBoxDispatch");
+   QVERIFY2(dispatch && dispatch->isVisibleTo(widget),qPrintable(context));
+   QVERIFY2(check->y()>header->geometry().bottom(),qPrintable(context));
+   QVERIFY2(qAbs(check->geometry().center().y()-dispatch->geometry().center().y())<=1,qPrintable(context));
+   QVERIFY2(check->geometry().right()<dispatch->x(),qPrintable(context));
+  }
  }
  for(auto *button:widget->findChildren<QPushButton*>("pushButtonRemove"))if(button->isVisibleTo(widget)){
   const auto rect=QRect(button->mapTo(frame,QPoint()),button->size());const auto margins=widget->layout()->contentsMargins();

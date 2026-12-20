@@ -38,6 +38,7 @@
 #include "nmea2000handler.h"
 #include "nmea0183handler.h"
 #include "N2kMessages.h"
+#include "memory_can_capture.h"
 #include "actisensecodec.h"
 
 class MemoryPort : public QSerialPort {
@@ -87,6 +88,19 @@ protected:
 
 class SenderLifecycleTests : public QObject {
     Q_OBJECT
+    static constexpr bool serialTx = TransportCapabilities::experimentalActisenseTx;
+    static void checkPositionSend(Nmea2000Handler &handler, MemoryPort &port, quint8 preamble) {
+        double lat=42.5,lon=-70.25;
+        const auto before=port.output;
+        QCOMPARE(handler.SendPgn129025(lat,lon),serialTx);
+        if (serialTx) {
+            QVERIFY(port.output.size()>before.size()+2);
+            QCOMPARE(quint8(port.output.at(before.size()+2)),preamble);
+        } else {
+            QVERIFY(before.isEmpty());
+            QVERIFY(port.output.isEmpty());
+        }
+    }
     static void add(PgnTableModel *model,int id,const QString &pgn="HDT",bool enabled=true,double interval=1000000) {
         model->addPgn(id,"Test",pgn,enabled,{{"Heading","1","rad","double"}},{},interval);
     }
@@ -116,31 +130,57 @@ private slots:
         movement->setThrottlePosition(25);movement->setThrottlePositionStbd(40);
         auto *port=new BufferedPort;Nmea2000Handler handler(nullptr,port);
         handler.SetInterfaceType("Actisense");QVERIFY(handler.InitializeActisense("MEMORY",QSerialPort::Baud115200,preamble));
+        MemoryCanCapture capture;
+        Nmea2000Handler can(nullptr,nullptr,&capture);
+        can.SetInterfaceType("SocketCan");
+        can.InitializeSocketCan({"testcan",42});
+        QTRY_VERIFY(can.IsCanInterfaceOpen());
         QList<int> intended, intendedInstances;
         connect(sender,&NmeaSenderWorker::sendPgn,&handler,[&](int pgn,const QStringList &params){
             intended.append(pgn);int instance=-1;
             for(const auto &param:params)if(param.startsWith("EngineInstance:"))instance=param.mid(15).toInt();
-            intendedInstances.append(instance);QVERIFY(handler.sendPgn(pgn,params));
+            intendedInstances.append(instance);
+            QCOMPARE(handler.sendPgn(pgn,params),serialTx);
+            QVERIFY(can.sendPgn(pgn,params));
         });
         QTimer drain;drain.setInterval(10);drain.setTimerType(Qt::PreciseTimer);
         connect(&drain,&QTimer::timeout,port,[port]{port->drain(115);});drain.start();
         sender->startSending();QTest::qWait(2100);
         drain.stop();QTest::qWait(1000); // Driver cannot drain, while simulation continues.
-        QVERIFY(port->bytesToWrite()>0);
+        QCOMPARE(port->bytesToWrite()>0,serialTx);
         movement->setThrottlePosition(35);drain.start();QTest::qWait(3100);
         sender->stopSending();const auto submitted=port->output;
         QTest::qWait(1000);QCOMPARE(port->bytesToWrite(),qint64(0));QCOMPARE(port->output,submitted);
         QCOMPARE(port->delivered,submitted);QVERIFY(port->highWater<4096);
-        const auto capture=qEnvironmentVariable("RAYNMEA_TEST_TX_CAPTURE");
-        if(!capture.isEmpty()) {
-            QFile file(capture+"-"+preamble+".bin");
+        const auto capturePath=qEnvironmentVariable("RAYNMEA_TEST_TX_CAPTURE");
+        if(serialTx && !capturePath.isEmpty()) {
+            QFile file(capturePath+"-"+preamble+".bin");
             QVERIFY(file.open(QIODevice::WriteOnly|QIODevice::NewOnly));
             QCOMPARE(file.write(submitted),qint64(submitted.size()));
         }
         for(auto *engine:engines)QVERIFY(engine->EngineSpeed()>1000);
         QVERIFY(movement->Latitude()!=0 || movement->Longitude()!=0);
+        QCOMPARE(capture.messages.size(),intended.size());
+        QCOMPARE(!submitted.isEmpty(),serialTx);
         int pos=0,frame=0;QSet<int> pgns,instances;QSet<QByteArray> positions;
         QMap<QString,int> engineCounts;
+        // Check scheduled data in both builds, even when the serial queue must stay empty.
+        for (int i=0;i<capture.messages.size();++i) {
+            const auto &msg=capture.messages.at(i);
+            const int pgn=int(msg.PGN);
+            QCOMPARE(pgn,intended[i]);
+            pgns.insert(pgn);
+            if (pgn==127488 || pgn==127489 || pgn==127493) {
+                QVERIFY(msg.DataLen>0);
+                QCOMPARE(int(msg.Data[0]),intendedInstances[i]);
+                ++engineCounts[QString::number(pgn)+"/"+QString::number(msg.Data[0])];
+                if (pgn==127488) instances.insert(msg.Data[0]);
+            }
+            if (pgn==129025) {
+                QCOMPARE(msg.DataLen,8);
+                positions.insert(QByteArray(reinterpret_cast<const char*>(msg.Data),8));
+            }
+        }
         while(pos<submitted.size()) {
             QCOMPARE(submitted.mid(pos,2),QByteArray::fromHex("1002"));pos+=2;
             QByteArray body;bool ended=false;
@@ -157,22 +197,18 @@ private slots:
             QCOMPARE(int(quint8(body[1])),int(quint8(body[offset-1]))+(physical?6:11));
             unsigned sum=0;for(auto b:body)sum+=quint8(b);QCOMPARE(sum&255u,0u);
             int pgn=quint8(body[3])+(quint8(body[4])<<8)+(quint8(body[5])<<16);
-            QVERIFY(frame<intended.size());QCOMPARE(pgn,intended[frame]);pgns.insert(pgn);
-            if(pgn==127488 || pgn==127489 || pgn==127493) {
-                QCOMPARE(int(quint8(body[offset])),intendedInstances[frame]);
-                ++engineCounts[QString::number(pgn)+"/"+QString::number(quint8(body[offset]))];
-            }
-            ++frame;
-            if(pgn==127488)instances.insert(quint8(body[offset]));
-            if(pgn==129025)positions.insert(body.mid(offset,8));
+            QVERIFY(frame<intended.size());QCOMPARE(pgn,intended[frame]);
+            const auto &msg=capture.messages.at(frame++);
+            QCOMPARE(body.mid(offset,msg.DataLen),QByteArray(reinterpret_cast<const char*>(msg.Data),msg.DataLen));
         }
-        QCOMPARE(frame,intended.size());QCOMPARE(pgns.size(),19);QCOMPARE(instances,QSet<int>({0,1}));QVERIFY(positions.size()>2);
+        QCOMPARE(frame,serialTx ? intended.size() : 0);
+        QCOMPARE(pgns.size(),19);QCOMPARE(instances,QSet<int>({0,1}));QVERIFY(positions.size()>2);
         for(int pgn:{127488,127489,127493}) {
             QVERIFY(engineCounts[QString::number(pgn)+"/0"]>0);
             QCOMPARE(engineCounts[QString::number(pgn)+"/0"],engineCounts[QString::number(pgn)+"/1"]);
         }
         qInfo()<<preamble<<"moving default frames"<<frame<<"bytes"<<submitted.size()<<"queue high water"<<port->highWater;
-        qInfo()<<"Scheduled, encoded and delivered engine counts"<<engineCounts;
+        qInfo()<<"In-memory CAN engine counts"<<engineCounts;
         handler.setMode(Viewer);double lat=1,lon=2;QVERIFY(!handler.SendPgn129025(lat,lon));
         QCOMPARE(port->output,submitted);handler.ShutdownActisense();QVERIFY(!port->isOpen());
     }
@@ -183,7 +219,9 @@ private slots:
         {
             BufferedPort port;NMEA2000_Actisense adapter(port);QVERIFY(adapter.CANOpen());
             tN2kMsg msg;SetN2kPGN127488(msg,1,2500,0,0);
-            QVERIFY(adapter.SendMessage(msg));expected=port.output;port.drain(3);port.drain(1000);
+            QCOMPARE(adapter.SendMessage(msg),serialTx);
+            QCOMPARE(!port.output.isEmpty(),serialTx);
+            expected=port.output;port.drain(3);port.drain(1000);
             // Deliberately characterize rejected partial acceptance without claiming
             // this is the physical failure: the caller receives false, no retry.
             port.limit=3;QVERIFY(!adapter.SendMessage(msg));
@@ -201,7 +239,8 @@ private slots:
             if(o["event"]=="accepted" && o["count"].toInt()==3)partial=true;
             if(o["event"]=="closing")closed=true;
         }
-        QCOMPARE(submits,2);QCOMPARE(progress,expected.size());QVERIFY(errors>=1);QVERIFY(partial && closed);
+        QCOMPARE(submits,serialTx ? 2 : 0);QCOMPARE(progress,expected.size());
+        QVERIFY(errors>=1);QCOMPARE(partial,serialTx);QVERIFY(closed);
         qputenv("RAYNMEA_ACTISENSE_TX_TRACE",path.toUtf8());
         {MemoryPort port;NMEA2000_Actisense adapter(port);}
         qunsetenv("RAYNMEA_ACTISENSE_TX_TRACE");
@@ -224,7 +263,9 @@ private slots:
         QVERIFY(handler.InitializeActisense("MEMORY",QSerialPort::Baud115200,"0x94"));
         QMap<int,int> counts;
         connect(sender,&NmeaSenderWorker::sendPgn,&handler,[&](int pgn,const QStringList &params) {
-            QVERIFY(expected.contains(pgn)); QVERIFY(handler.sendPgn(pgn,params)); ++counts[pgn];
+            QVERIFY(expected.contains(pgn));
+            QCOMPARE(handler.sendPgn(pgn,params),serialTx);
+            ++counts[pgn];
         });
         sender->startSending(); QTest::qWait(2200); sender->stopSending();
         const auto stream=port->output;
@@ -251,7 +292,8 @@ private slots:
             QVERIFY(expected.contains(pgn));++frames;
         }
         int total=0; for(auto count:counts)total+=count;
-        QCOMPARE(frames,total); QVERIFY(frames<200);
+        QCOMPARE(!stream.isEmpty(),serialTx);
+        QCOMPARE(frames,serialTx ? total : 0); QVERIFY(total<200);
         QVERIFY(counts[127488]>=14 && counts[127488]<=18);
         qInfo()<<"Default layout memory frames"<<frames<<"counts"<<counts;
     }
@@ -294,10 +336,26 @@ private slots:
         auto *port = new MemoryPort; Nmea2000Handler handler(nullptr,port);
         handler.SetInterfaceType("Actisense");
         QVERIFY(handler.InitializeActisense("MEMORY",QSerialPort::Baud115200,preamble));
+        MemoryCanCapture capture;
+        Nmea2000Handler can(nullptr,nullptr,&capture);
+        can.SetInterfaceType("SocketCan");
+        can.InitializeSocketCan({"testcan",42});
+        QTRY_VERIFY(can.IsCanInterfaceOpen());
         QList<qint64> times[2]; QElapsedTimer clock; clock.start();
         int expected[2] = {1250,2500}; QSet<int> observed[2];
         connect(&sender,&NmeaSenderWorker::sendPgn,&handler,[&](int pgn,const QStringList &params) {
-            QCOMPARE(pgn,127488); port->output.clear(); QVERIFY(handler.sendPgn(pgn,params));
+            QCOMPARE(pgn,127488); port->output.clear();
+            QCOMPARE(handler.sendPgn(pgn,params),serialTx);
+            QVERIFY(can.sendPgn(pgn,params));
+            QCOMPARE(capture.messages.size(),1);
+            const auto msg=capture.messages.takeFirst();
+            QCOMPARE(msg.PGN,127488u);QCOMPARE(msg.DataLen,8);
+            const int instance=msg.Data[0];QVERIFY(instance<2);
+            const int raw=msg.Data[1]+(int(msg.Data[2])<<8);
+            QCOMPARE(raw,expected[instance]*4);
+            observed[instance].insert(raw/4);
+            times[instance].append(clock.elapsed());
+            if (!serialTx) { QVERIFY(port->output.isEmpty()); return; }
             const auto wire = port->output;
             QCOMPARE(wire.left(2),QByteArray::fromHex("1002"));
             QCOMPARE(wire.right(2),QByteArray::fromHex("1003"));
@@ -313,11 +371,7 @@ private slots:
             QCOMPARE(body.mid(3,3),QByteArray::fromHex("00f201"));
             const int offset=preamble=="0x94"?8:13;
             QCOMPARE(quint8(body[offset-1]),quint8(8));
-            const int instance=quint8(body[offset]); QVERIFY(instance<2);
-            const int raw=quint8(body[offset+1])+(quint8(body[offset+2])<<8);
-            QCOMPARE(raw,expected[instance]*4);
-            observed[instance].insert(raw/4);
-            times[instance].append(clock.elapsed());
+            QCOMPARE(body.mid(offset,8),QByteArray(reinterpret_cast<const char*>(msg.Data),8));
         });
         sender.startSending(); QTest::qWait(2100);
         expected[0]=1500; model->changeParam(1,"EngineSpeed","1500");
@@ -347,7 +401,9 @@ private slots:
         QVERIFY(adapter.CANOpen());QCOMPARE(port.opens,1);QVERIFY(port.isOpen());
         QCOMPARE(adapter.GetN2kSource(),44);
         tN2kMsg msg;SetN2kPGN129025(msg,42.5,-70.25);
-        QVERIFY(adapter.SendMessage(msg));QCOMPARE(quint8(port.output.at(2)),quint8(0x94));
+        QCOMPARE(adapter.SendMessage(msg),serialTx);
+        if (serialTx) QCOMPARE(port.output.mid(2,1),QByteArray::fromHex("94"));
+        else QVERIFY(port.output.isEmpty());
         port.close();
     }
     void serialOpenFailureAndRecovery() {
@@ -367,15 +423,13 @@ private slots:
         auto *adapter=handler.findChild<NMEA2000_Actisense*>();QVERIFY(adapter);
         QCOMPARE(adapter->GetN2kSource(),44);QVERIFY(port->output.isEmpty());
         QVERIFY(!handler.SendPgn129025(lat,lon));QVERIFY(port->output.isEmpty());
-        handler.setMode(Sender);QVERIFY(handler.SendPgn129025(lat,lon));
-        QCOMPARE(quint8(port->output.at(2)),quint8(0x94));
+        handler.setMode(Sender);checkPositionSend(handler,*port,0x94);
         QPointer<NMEA2000_Actisense> old=adapter;
         QVERIFY(handler.InitializeActisense("MEMORY-2",QSerialPort::Baud4800,"0x93"));
         QVERIFY(old.isNull());QCOMPARE(port->opens,3);
         QCOMPARE(handler.findChildren<NMEA2000_Actisense*>().size(),1);
         QCOMPARE(port->portName(),QString("MEMORY-2"));QCOMPARE(port->baudRate(),qint32(4800));
-        port->output.clear();QVERIFY(handler.SendPgn129025(lat,lon));
-        QCOMPARE(quint8(port->output.at(2)),quint8(0x93));
+        port->output.clear();checkPositionSend(handler,*port,0x93);
         QVERIFY(!handler.InitializeActisense(""));QVERIFY(!handler.IsActisensePortOpen());
         const auto bytes=port->output;QVERIFY(!handler.SendPgn129025(lat,lon));QCOMPARE(port->output,bytes);
     }
@@ -494,9 +548,9 @@ private slots:
         auto *canPort=new MemoryPort;Nmea2000Handler handler(nullptr,canPort);
         handler.SetInterfaceType("Actisense");handler.InitializeActisense("MEMORY",QSerialPort::Baud115200,"0x93");
         QVERIFY(handler.IsActisensePortOpen());double lat=42.5,lon=-70.25;
-        QVERIFY(handler.SendPgn129025(lat,lon));const auto canBytes=canPort->output;
+        checkPositionSend(handler,*canPort,0x93);const auto canBytes=canPort->output;
         handler.setMode(Viewer);QVERIFY(!handler.SendPgn129025(lat,lon));QVERIFY(!handler.sendPgn(129025,{"Latitude:42.5","Longitude:-70.25"}));QCOMPARE(canPort->output,canBytes);
-        handler.setMode(Sender);QVERIFY(handler.SendPgn129025(lat,lon));
+        handler.setMode(Sender);checkPositionSend(handler,*canPort,0x93);
     }
     void repeatedAdapterReconfiguration() {
         auto *port=new MemoryPort;Nmea2000Handler handler(nullptr,port);
@@ -514,8 +568,7 @@ private slots:
             port->feed(QByteArray(reinterpret_cast<const char*>(frame.bytes.data()),frame.size));
             QCOMPARE(received.count(),cycle+1);
             handler.setMode(Sender);port->output.clear();
-            double lat=42.5,lon=-70.25;QVERIFY(handler.SendPgn129025(lat,lon));
-            QCOMPARE(quint8(port->output.at(2)),quint8(cycle%2?0x94:0x93));
+            checkPositionSend(handler,*port,cycle%2?0x94:0x93);
             handler.setMode(Viewer);
             handler.InitializeActisense("",QSerialPort::Baud115200);QVERIFY(old.isNull());QVERIFY(!handler.IsActisensePortOpen());
             QCOMPARE(handler.findChildren<NMEA2000_Actisense*>().size(),0);

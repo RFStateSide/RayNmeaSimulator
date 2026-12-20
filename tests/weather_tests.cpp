@@ -240,7 +240,10 @@ class WeatherTests : public QObject {
         QSignalSpy reload(setup,&DialogSetup::ReloadSettings);
         edit->setText(QString(3000,'s')); setup->findChild<QPushButton*>("pushButtonSave")->click();
         QCOMPARE(reload.count(),0); QVERIFY(CredentialStore::read("OpenWeatherMapApiKey").value=="synthetic-visibility-key");
-        QVERIFY(setup->findChild<QLabel*>("credentialStorageStatus")->text().contains("not saved"));
+        auto *status=setup->findChild<QLabel*>("credentialStorageStatus");
+        QVERIFY(status && status->isVisible());
+        QVERIFY(status->text().contains("2500 UTF-8 bytes"));
+        QVERIFY(!status->text().contains(edit->text()));
         edit->setText("synthetic-close-key"); setup->findChild<QPushButton*>("pushButtonClose")->click();
         QVERIFY(!setup->isVisible()); QVERIFY(CredentialStore::read("OpenWeatherMapApiKey").value=="synthetic-close-key");
         setup->show(); QCOMPARE(edit->echoMode(),QLineEdit::Password);
@@ -567,6 +570,8 @@ class WeatherTests : public QObject {
         WeatherObservation o;
         QString error;
         QVERIFY(OpenWeatherMap::parse(owm(), o, error));
+        w.setLatitude(o.latitude);
+        w.setLongitude(o.longitude);
         w.acceptObservation(o);
         near(w.AirTemperature(), 293.15);
         QCOMPARE(w.SeaTemperature(), N2kDoubleNA);
@@ -580,10 +585,15 @@ class WeatherTests : public QObject {
         QCOMPARE(requested.count(), 0);
         source->setCurrentIndex(1);
         w.acceptObservation(o);
-        w.setLatitude(42.35);
+        w.setLatitude(o.latitude + 0.001);
+        QVERIFY(w.hasFreshObservation());
+        w.setLatitude(o.latitude + 2.0);
         QCOMPARE(w.AirTemperature(), N2kDoubleNA);
-        QVERIFY(w.observationStatus().contains("Location changed"));
+        QVERIFY(!w.hasFreshObservation());
+        QVERIFY(w.observationStatus().contains("out-of-area"));
+        w.setLatitude(o.latitude);
         w.acceptObservation(o);
+        QVERIFY(w.hasFreshObservation());
         w.handleWeatherError("Offline fixture failed");
         QCOMPARE(w.AirTemperature(), N2kDoubleNA);
         QVERIFY(w.observationStatus().contains("failed"));

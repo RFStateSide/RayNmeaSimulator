@@ -150,6 +150,7 @@ private slots:
   edit->setFocus();
   edit->selectAll();
   QTest::keyClicks(edit,"25");
+  QTest::keyClick(edit,Qt::Key_Return);
   QTRY_COMPARE(w.model()->getPgnParams(3)[2][1].toDouble(),25.0);
   w.model()->setCurrentPgn(3);
   QVERIFY(w.model()->setData(w.model()->index(2,1),40));

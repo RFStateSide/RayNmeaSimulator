@@ -33,7 +33,7 @@ UpdateDialog::UpdateDialog(QWidget *parent,UpdateChecker *service):QDialog(paren
     setWindowTitle(tr("Check for Updates — RayNmeaSimulator"));setObjectName("updateDialog");setProperty("rayHelpTopic","check-for-updates");setModal(false);resize(620,520);
     auto *layout=new QVBoxLayout(this);layout->setContentsMargins(20,20,20,20);layout->setSpacing(12);
     auto *heading=new QLabel(tr("RayNmeaSimulator updates"),this);auto font=heading->font();font.setPointSize(font.pointSize()+4);font.setBold(true);heading->setFont(font);layout->addWidget(heading);
-    auto *installed=new QLabel(tr("Installed version: %1").arg(QStringLiteral(APP_VERSION)),this);installed->setObjectName("installedVersion");layout->addWidget(installed);
+    auto *installed=new QLabel(tr("Installed version: %1").arg(QStringLiteral(APP_DISPLAY_VERSION)),this);installed->setObjectName("installedVersion");layout->addWidget(installed);
     latest=new QLabel(tr("Latest stable version: not checked"),this);latest->setObjectName("latestVersion");latest->setTextFormat(Qt::PlainText);layout->addWidget(latest);
     status=new QLabel(tr("Check official releases when you are ready."),this);status->setObjectName("updateStatus");status->setTextFormat(Qt::PlainText);status->setWordWrap(true);status->setTextInteractionFlags(Qt::TextSelectableByMouse);layout->addWidget(status);
     package=new QLabel(this);package->setObjectName("updatePackage");package->setTextFormat(Qt::PlainText);package->setWordWrap(true);package->setTextInteractionFlags(Qt::TextSelectableByMouse);layout->addWidget(package);

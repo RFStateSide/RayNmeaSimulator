@@ -59,14 +59,14 @@ private slots:
   const auto p=w.model()->getPgnParams(h->Id());QCOMPARE(p[3],QList<QString>({"DelaySource","0","enum","tN2kDelaySource"}));
   h->setHeave(-1.25);h->setDelay(0.5);h->setDelaySource(N2kDD374_FactoryDefault);
   QCoreApplication::sendPostedEvents(nullptr,QEvent::MetaCall);
-  QTemporaryDir d(QDir::currentPath()+"/build/layout-save-XXXXXX");auto file=d.filePath("new.json");QVERIFY(w.c.saveLayoutToJson(file));
+  QTemporaryDir d;QVERIFY(d.isValid());auto file=d.filePath("new.json");QVERIFY(w.c.saveLayoutToJson(file));
   Workspace restored;QVERIFY(restored.c.loadLayoutFromJson(file));
   auto *r=restored.area.findChild<Heave127252*>();QVERIFY(r);QCOMPARE(r->Heave(),-1.25);QCOMPARE(r->Delay(),0.5);QCOMPARE(r->DelaySource(),N2kDD374_FactoryDefault);
  }
  void invalidSavePreservesFileAndReportsField(){
   Workspace w;w.c.addWidgetAsComboboxTextChanged("127252","Heave","Navigation");
   auto*h=w.area.findChild<Heave127252*>();QVERIFY(h);
-  QTemporaryDir d(QDir::currentPath()+"/build/layout-save-XXXXXX");const auto file=d.filePath("replace.json");QVERIFY(w.c.saveLayoutToJson(file));const auto before=read(file);
+  QTemporaryDir d;QVERIFY(d.isValid());const auto file=d.filePath("replace.json");QVERIFY(w.c.saveLayoutToJson(file));const auto before=read(file);
   w.model()->changeParam(h->Id(),"DelaySource","enum");
   QSignalSpy status(&w.c,&MainController::ShowStatusBarMessage);
   const QString expected=QString("Layout save failed: Group Navigation / Heave [Heave127252, id %1]: parameter DelaySource must contain a finite numeric value").arg(h->Id());
@@ -86,7 +86,7 @@ private slots:
   QCOMPARE(widgets.size(),2);
   const auto first=widgets[0]->property("Id").toInt(),second=widgets[1]->property("Id").toInt();
   w.model()->changeParam(second,"EngineInstance",w.model()->getPgnParams(first)[0][1]);
-  QSignalSpy status(&w.c,&MainController::ShowStatusBarMessage);QTemporaryDir d(QDir::currentPath()+"/build/layout-save-XXXXXX");QVERIFY(!w.c.saveLayoutToJson(d.filePath("dup.json")));
+  QSignalSpy status(&w.c,&MainController::ShowStatusBarMessage);QTemporaryDir d;QVERIFY(d.isValid());QVERIFY(!w.c.saveLayoutToJson(d.filePath("dup.json")));
   const auto error=status.last()[0].toString();QVERIFY(error.contains("duplicate generator"));QVERIFY(error.contains("EngineInstance=0"));QVERIFY(error.contains(QString("id %1").arg(first)));QVERIFY(error.contains(QString("id %1").arg(second)));
  }
  void weatherAndMovementRoundTrip(){
@@ -100,19 +100,19 @@ private slots:
   weather->acceptObservation(o);o.station="44030";o.waveHeight=N2kDoubleNA;o.dominantWavePeriod=N2kDoubleNA;o.windSpeed=8;weather->acceptObservation(o);
   QVERIFY(weather->fieldOrigin("WaveHeight").retained);
   auto cfg=weather->layoutConfiguration();cfg["autoRefresh"]=true;cfg["refreshMinutes"]=30;weather->restoreLayoutConfiguration(cfg);
-  const auto movementConfig=movement->layoutConfiguration();QTemporaryDir d(QDir::currentPath()+"/build/layout-save-XXXXXX");auto file=d.filePath("weather.json");QVERIFY(w.c.saveLayoutToJson(file));
+  const auto movementConfig=movement->layoutConfiguration();QTemporaryDir d;QVERIFY(d.isValid());auto file=d.filePath("weather.json");QVERIFY(w.c.saveLayoutToJson(file));
   Workspace restored;restored.c.setMyVessel(vessel);restored.c.setMode(Sender);QVERIFY(restored.c.loadLayoutFromJson(file));
   auto*r=restored.area.findChild<GeneratorWeather*>();QVERIFY(r);QVERIFY(r->automaticRefresh());QCOMPARE(r->refreshIntervalMinutes(),30);QCOMPARE(r->WaveHeight(),2.);QCOMPARE(r->fieldOrigin("WaveHeight").station,QString("44098"));QVERIFY(r->fieldOrigin("WaveHeight").retained);QCOMPARE(r->fieldOrigin("WaveHeight").observed.toSecsSinceEpoch(),o.observed.toSecsSinceEpoch());
   QCOMPARE(restored.area.findChild<GeneratorVesselMovement*>()->layoutConfiguration(),movementConfig);
   QVERIFY(restored.c.saveLayoutToJson(d.filePath("second.json")));
  }
- void bundledDefaultCompatibility(){Workspace w;QVERIFY(w.c.loadLayoutFromJson(":/defaults/defaultLayout.json"));QTemporaryDir d(QDir::currentPath()+"/build/layout-save-XXXXXX");QVERIFY(w.c.saveLayoutToJson(d.filePath("default-copy.json")));Workspace r;QVERIFY(r.c.loadLayoutFromJson(d.filePath("default-copy.json")));QCOMPARE(r.model()->getPgnList().size(),w.model()->getPgnList().size());}
+ void bundledDefaultCompatibility(){Workspace w;QVERIFY(w.c.loadLayoutFromJson(":/defaults/defaultLayout.json"));QTemporaryDir d;QVERIFY(d.isValid());QVERIFY(w.c.saveLayoutToJson(d.filePath("default-copy.json")));Workspace r;QVERIFY(r.c.loadLayoutFromJson(d.filePath("default-copy.json")));QCOMPARE(r.model()->getPgnList().size(),w.model()->getPgnList().size());}
  void existingAutopilotRoute(){AutoPilotSimulator a;QVERIFY(a.loadRoute(QFINDTESTDATA("../routes/gpx/test_route1.gpx")));}
  void capturedSessionQualification(){
   const auto path=qEnvironmentVariable("M219_CAPTURE");if(path.isEmpty())QSKIP("Optional private live-session recovery qualification");
   auto document=root(path);auto groups=document["layouts"].toArray();int corrected=0;
   for(int i=0;i<groups.size();++i){auto g=groups[i].toObject();auto widgets=g["widgets"].toArray();for(int j=0;j<widgets.size();++j){auto item=widgets[j].toObject();if(item["type"]=="Heave127252"){auto p=item["parameters"].toArray();for(int k=0;k<p.size();++k){auto row=p[k].toArray();if(row[0]=="DelaySource"&&row[1]=="enum"){row[1]="0";row[2]="enum";p[k]=row;++corrected;}}item["parameters"]=p;widgets[j]=item;}}g["widgets"]=widgets;groups[i]=g;}document["layouts"]=groups;QCOMPARE(corrected,1);
-  QTemporaryDir d(QDir::currentPath()+"/build/layout-save-XXXXXX");auto file=d.filePath("recovery-copy.json");write(file,QJsonDocument(document).toJson());Workspace w;w.c.setMode(Sender);QVERIFY(w.c.loadLayoutFromJson(file));QCOMPARE(w.model()->getPgnList().size(),36);QVERIFY(w.c.saveLayoutToJson(d.filePath("roundtrip.json")));Workspace r;r.c.setMode(Sender);QVERIFY(r.c.loadLayoutFromJson(d.filePath("roundtrip.json")));QCOMPARE(r.model()->getPgnList().size(),36);
+  QTemporaryDir d;QVERIFY(d.isValid());auto file=d.filePath("recovery-copy.json");write(file,QJsonDocument(document).toJson());Workspace w;w.c.setMode(Sender);QVERIFY(w.c.loadLayoutFromJson(file));QCOMPARE(w.model()->getPgnList().size(),36);QVERIFY(w.c.saveLayoutToJson(d.filePath("roundtrip.json")));Workspace r;r.c.setMode(Sender);QVERIFY(r.c.loadLayoutFromJson(d.filePath("roundtrip.json")));QCOMPARE(r.model()->getPgnList().size(),36);
   write(QFileInfo(path).absolutePath()+"/capture-roundtrip.json",read(d.filePath("roundtrip.json")));
   QMap<int,QJsonObject> expected,actual;
   auto inventory=[](const QJsonObject &value,QMap<int,QJsonObject> &out){for(const auto &group:value["layouts"].toArray())for(const auto &widget:group.toObject()["widgets"].toArray()){const auto item=widget.toObject();out[item["idX"].toInt()]=item;}};
@@ -122,5 +122,5 @@ private slots:
   const auto recovery=qEnvironmentVariable("M219_VALIDATED_RECOVERY");if(!recovery.isEmpty())write(recovery,QJsonDocument(document).toJson());
  }
 };
-int main(int argc,char**argv){QTemporaryDir profile(QDir::currentPath()+"/build/layout-save-profile-XXXXXX"); qputenv("RAYNMEA_TEST_HOME",profile.path().toUtf8()); QApplication app(argc,argv);QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::HttpProxy,"127.0.0.1",9));LayoutSaveTests t;return QTest::qExec(&t,argc,argv);}
+int main(int argc,char**argv){QTemporaryDir profile;if(!profile.isValid())return 2; qputenv("RAYNMEA_TEST_HOME",profile.path().toUtf8()); QApplication app(argc,argv);QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::HttpProxy,"127.0.0.1",9));LayoutSaveTests t;return QTest::qExec(&t,argc,argv);}
 #include "layout_save_tests.moc"

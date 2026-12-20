@@ -43,6 +43,7 @@
 #include "autopilotsimulator.h"
 #undef private
 #include "mainwindow.h"
+#include "viewer_test_driver.h"
 #include "appsettings.h"
 #include "preferences.h"
 #include "aisclassbposition129039.h"
@@ -70,7 +71,7 @@ struct Workspace {
  PgnTableModel *model=table->getPgnTableModel();
  GeneratorVesselMovement *movement=nullptr;
  Workspace(SocketCanBackend *backend=nullptr):window(nullptr,nullptr,nullptr,backend){
-  confirm();if(!controller->loadLayoutFromJson("tests/fixtures/defaultLayout.json"))qFatal("Fixture Layout load failed");
+  confirm();if(!controller->loadLayoutFromJson(qEnvironmentVariable("RAYNMEA_TEST_DEFAULT", ":/defaults/defaultLayout.json")))qFatal("Fixture Layout load failed");
   movement=window.findChild<GeneratorVesselMovement*>();if(!movement)qFatal("Missing movement fixture");
   for(auto *engine:window.findChildren<GeneratorEngine*>())engine->setEngineProfile("MerCruiser 7.4 MPI");
   for(auto *timer:window.findChildren<QTimer*>())timer->stop();
@@ -186,14 +187,14 @@ private slots:
   qint64 tick=4000;for(int factor:{1,2,10}){w.movement->findChild<QSpinBox*>("spinBoxMultSpeedByX")->setValue(factor);clock+=1000;ap->calculateNextCoordinate();QCoreApplication::processEvents();SenderLifecycleTests::at(*worker,tick);tick+=1000;QTRY_COMPARE(latest("navigation.speedOverGround").toDouble(),factor*10.);near(latest("navigation.position").toObject()["latitude"].toDouble(),p->Latitude());near(ap->getSpeed(),10.);}
   apEnabled->click();w.start();
   QKeyEvent stop(QEvent::KeyPress,Qt::Key_F12,Qt::NoModifier);QApplication::sendEvent(&w.window,&stop);QVERIFY(!worker->isSending());const auto stopped=server.deltas.size();w.sample(45.);SenderLifecycleTests::at(*worker,3000);QTest::qWait(50);QCOMPARE(server.deltas.size(),stopped);near(p->Latitude(),45.);
-  w.window.findChild<QAction*>("actionViewer_Rx")->trigger();QVERIFY(!worker->isSending());QVERIFY(!w.window.findChild<SignalKPublisher*>()->isActive());QVERIFY(can.sent.isEmpty());
+  QVERIFY(TestDialogs::enterViewerKeepingLayout(w.window));QVERIFY(!worker->isSending());QVERIFY(!w.window.findChild<SignalKPublisher*>()->isActive());QVERIFY(can.sent.isEmpty());
  }
  void modelProvenanceAndReplacement(){
   Workspace w;auto *p=w.add();QVERIFY(!w.model->parameterUpdatedAt(p->Id(),"Latitude").isValid());const auto initialized=w.model->parameterPublicationTime(p->Id(),"Latitude");QVERIFY(initialized.isValid());QTest::qWait(2);QCOMPARE(w.model->parameterPublicationTime(p->Id(),"Latitude"),initialized);w.start();auto *clock=w.window.findChild<GeneratorDateTime*>();clock->setDaysSince1970(20000);clock->setSecondsSinceMidnight(45296.789);w.model->recordParameterSample(clock->Id(),"SecondsSinceMidnight");w.sample();
   const auto t=w.model->parameterObservedAt(p->Id(),"Latitude");QCOMPARE(t,QDateTime::fromMSecsSinceEpoch(20000LL*86400000+45296789,Qt::UTC));const auto id=p->Id();
   w.sample(44.);QCOMPARE(w.model->parameterObservedAt(id,"Latitude"),t);clock->setEnabled(false);w.sample(45.);QVERIFY(w.model->parameterObservedAt(id,"Latitude")!=t);
   w.manual()->click();p->setLatitude(46.);QVERIFY(w.model->parameterObservedAt(id,"Latitude")!=t);
-  confirm();QVERIFY(w.controller->loadLayoutFromJson("tests/fixtures/defaultLayout.json"));QVERIFY(!w.model->parameterObservedAt(id,"Latitude").isValid());
+  confirm();QVERIFY(w.controller->loadLayoutFromJson(qEnvironmentVariable("RAYNMEA_TEST_DEFAULT", ":/defaults/defaultLayout.json")));QVERIFY(!w.model->parameterObservedAt(id,"Latitude").isValid());
  }
  void nativeGuidanceThemes(){
   Workspace w;auto *p=w.add();
@@ -209,11 +210,21 @@ private slots:
   const QList<int> pgns{129809,129810,129039};QList<QMap<QString,QString>> configs{fields(AisClassBStatic129809::parameters()),fields(AisClassBStatic129810::parameters()),fields(AisClassBPosition129039::parameters())};
   for(const QString preamble:{"0x94","0x93"}) {
    auto *port=new AisMemoryPort;Nmea2000Handler h(nullptr,port);h.SetInterfaceType("Actisense");QVERIFY(h.InitializeActisense("MEMORY",QSerialPort::Baud115200,preamble));
-   for(int i=0;i<pgns.size();++i){port->output.clear();QVERIFY(h.sendPgn(pgns[i],wire(configs[i])));auto framed=port->output;QCOMPARE(framed.left(2),QByteArray::fromHex("1002"));QCOMPARE(framed.right(2),QByteArray::fromHex("1003"));
+   for(int i=0;i<pgns.size();++i){
+    tN2kMsg expected;QVERIFY(i==0?AisClassBStatic129809::encode(configs[i],expected):i==1?AisClassBStatic129810::encode(configs[i],expected):AisClassBPosition129039::encode(configs[i],expected));
+    port->output.clear();
+    const bool sent=h.sendPgn(pgns[i],wire(configs[i]));
+#ifdef QT_DEBUG
+    QVERIFY(sent);
+    auto framed=port->output;QCOMPARE(framed.left(2),QByteArray::fromHex("1002"));QCOMPARE(framed.right(2),QByteArray::fromHex("1003"));
     QByteArray body;for(int j=2;j<framed.size()-2;++j){body+=framed[j];if(quint8(framed[j])==16){++j;QCOMPARE(quint8(framed[j]),quint8(16));}}
     QCOMPARE(quint8(body[0]),quint8(preamble=="0x94"?0x94:0x93));QCOMPARE(int(quint8(body[3]))+(int(quint8(body[4]))<<8)+(int(quint8(body[5]))<<16),pgns[i]);
     const int offset=preamble=="0x94"?8:13;QCOMPARE(int(quint8(body[offset-1])),i==1?35:27);unsigned sum=0;for(auto c:body)sum+=quint8(c);QCOMPARE(sum&255u,0u);
-    tN2kMsg expected;QVERIFY(i==0?AisClassBStatic129809::encode(configs[i],expected):i==1?AisClassBStatic129810::encode(configs[i],expected):AisClassBPosition129039::encode(configs[i],expected));QCOMPARE(body.mid(offset,expected.DataLen),QByteArray(reinterpret_cast<const char*>(expected.Data),expected.DataLen));
+    QCOMPARE(body.mid(offset,expected.DataLen),QByteArray(reinterpret_cast<const char*>(expected.Data),expected.DataLen));
+#else
+    QVERIFY(!sent);
+    QVERIFY(port->output.isEmpty());
+#endif
     AisPacketCore core;QVERIFY(core.SendMsg(expected));QCOMPARE(core.frames.size(),i==1?6:4);QCOMPARE(quint8(core.frames[0][1]),quint8(expected.DataLen));QByteArray payload=core.frames[0].mid(2);for(int f=1;f<core.frames.size();++f){QCOMPARE(quint8(core.frames[f][0])&31,f);payload+=core.frames[f].mid(1);}QCOMPARE(payload.left(expected.DataLen),QByteArray(reinterpret_cast<const char*>(expected.Data),expected.DataLen));
    }
    h.ShutdownActisense();const auto before=port->output;QVERIFY(!h.sendPgn(129809,wire(configs[0])));QCOMPARE(port->output,before);

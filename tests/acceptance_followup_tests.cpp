@@ -33,6 +33,7 @@
 #include <QTemporaryDir>
 #include "maincontroller.h"
 #include "mainwindow.h"
+#include "layout_test_driver.h"
 #include "uihelper.h"
 #include "N2kMessages.h"
 
@@ -246,7 +247,7 @@ private slots:
         QCOMPARE(model->getPgnList().size(), count - (accept ? before[selection].size() : 0));
         if (accept)
             QVERIFY(controller->getListWidgetsOnSubForm(selection)->isEmpty());
-        window.close();
+        QVERIFY(TestDialogs::closeDiscardingLayout(window));
     }
     void pickerUnknownInitialGroup()
     {

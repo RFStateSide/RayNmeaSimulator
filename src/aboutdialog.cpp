@@ -101,12 +101,11 @@ AboutDialog::AboutDialog(QWidget *parent) : QDialog(parent) {
     status->setObjectName("aboutTagline");
     font=status->font();font.setItalic(true);status->setFont(font);titles->addWidget(status);
     titles->addSpacing(8);
-#ifdef QT_DEBUG
-    const QString configuration=tr("Debug build");
-#else
-    const QString configuration=tr("Release build");
+    QString versionText=tr("Version %1").arg(QStringLiteral(APP_DISPLAY_VERSION));
+#ifndef QT_DEBUG
+    versionText+=tr(" · Release build");
 #endif
-    auto *version=wrapped(tr("Version %1 · %2").arg(QStringLiteral(APP_VERSION),configuration),this);
+    auto *version=wrapped(versionText,this);
     version->setObjectName("aboutVersion");font=version->font();font.setBold(true);version->setFont(font);titles->addWidget(version);
     titles->addWidget(wrapped(tr("Copyright © 2024–2026 RF StateSide LLC"),this));
     titles->addStretch();header->addLayout(titles,1);layout->addLayout(header);

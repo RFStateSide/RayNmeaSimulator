@@ -28,6 +28,7 @@
 #include "maincontroller.h"
 #include "nmeareceiver.h"
 #include "N2kMessages.h"
+#include "memory_can_capture.h"
 #include "windlassstatus.h"
 #include <algorithm>
 
@@ -142,14 +143,27 @@ private slots:
         torque->setText("-20");QVERIFY(torque->hasAcceptableInput());
         QVERIFY(QMetaObject::invokeMethod(dynamic,"on_lineEditEngineTorque_textEdited",Q_ARG(QString,QString("-20"))));settle();
         QCOMPARE(dynamic->EngineTorque(),-20.);QCOMPARE(w.value(dynamic->Id(),"EngineTorque").toDouble(),-20.);
-        // Actual application dispatcher -> experimental Debug memory transport ->
-        // pinned decoder. No generator and no physical CAN interface participate.
+        // Verify the same engine payload with the pinned decoder in both builds.
         auto *port=new MemoryPort;Nmea2000Handler outbound(nullptr,port);outbound.SetInterfaceType("Actisense");
         QVERIFY(outbound.InitializeActisense("MEMORY",QSerialPort::Baud115200,"0x93"));
         QStringList values;for(const auto &row:w.model()->getPgnParams(dynamic->Id()))values<<row[0]+":"+row[1];
+#ifdef QT_DEBUG
         QVERIFY(outbound.sendPgn(127489,values));ActisenseCodec::Parser parser;ActisenseCodec::Message frame;bool parsed=false;
         for(auto byte:port->output)if(parser.feed(quint8(byte),frame))parsed=true;
         QVERIFY(parsed);QCOMPARE(frame.pgn,127489u);tN2kMsg wire;wire.SetPGN(frame.pgn);wire.DataLen=frame.length;std::copy_n(frame.data.begin(),frame.length,wire.Data);
+#else
+        QVERIFY(!outbound.sendPgn(127489,values));
+        QVERIFY(port->output.isEmpty());
+        MemoryCanCapture capture;
+        Nmea2000Handler can(nullptr,nullptr,&capture);
+        can.SetInterfaceType("SocketCan");
+        can.InitializeSocketCan({"testcan",42});
+        QTRY_VERIFY(can.IsCanInterfaceOpen());
+        QVERIFY(can.sendPgn(127489,values));
+        QCOMPARE(capture.messages.size(),1);
+        const auto &wire=capture.messages.first();
+        QCOMPARE(wire.PGN,127489u);
+#endif
         Nmea2000Handler decoded;QSignalSpy rx(&decoded,&Nmea2000Handler::RcvdPgn);QVERIFY(decoded.RcvdPgn127489(wire));const auto fields=rx.first()[1].toStringList();
         QCOMPARE(fields[fields.indexOf("EngineHours")+1].toDouble(),9000.);QCOMPARE(fields[fields.indexOf("EngineTorque")+1].toInt(),-20);
         auto *load=dynamic->findChild<QLineEdit*>("lineEditEngineLoad");load->setText("-20");QVERIFY(!load->hasAcceptableInput());
@@ -162,7 +176,7 @@ private slots:
     void hoursKeyboardEditing() {
         Workspace w;DialogAnswers answers;w.controller.setMode(Sender);
         w.controller.addWidgetAsComboboxTextChanged("127489","Dynamic","Propulsion");auto *dynamic=w.area.findChild<EngineDynamic127489*>();QVERIFY(dynamic);
-        auto *edit=dynamic->findChild<QLineEdit*>("lineEditEngineHours");QVERIFY(edit);edit->clear();QTest::keyClicks(edit,"2.50");settle();QCOMPARE(edit->text(),QString("2.50"));QCOMPARE(dynamic->EngineHours(),9000.);
+        auto *edit=dynamic->findChild<QLineEdit*>("lineEditEngineHours");QVERIFY(edit);edit->clear();QTest::keyClicks(edit,"2.50");QTest::keyClick(edit,Qt::Key_Return);settle();QCOMPARE(edit->text(),QString("2.50"));QCOMPARE(dynamic->EngineHours(),9000.);
         w.controller.addGeneratorWidget("Engine / Outboard (PGN -127489)");auto *g=w.area.findChild<GeneratorEngine*>();QVERIFY(g);g->setEnabled(true);
         edit=g->findChild<QLineEdit*>("lineEditEngineHours");QVERIFY(edit);edit->clear();QTest::keyClicks(edit,"3.25");settle();QCOMPARE(edit->text(),QString("3.25"));QCOMPARE(g->EngineHours(),11700.);QCOMPARE(dynamic->EngineHours(),11700.);
     }

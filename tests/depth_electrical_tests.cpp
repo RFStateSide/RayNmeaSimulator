@@ -32,6 +32,7 @@
 #include <QNetworkProxy>
 #include <QTemporaryDir>
 #include "mainwindow.h"
+#include "viewer_test_driver.h"
 #include "appsettings.h"
 #include "depth128267.h"
 #include "n2khelper.h"
@@ -60,7 +61,7 @@ struct Workspace {
     bool edit(QWidget* widget,QString field,QVariant value){model->setCurrentPgn(widget->property("Id").toInt());for(int i=0;i<model->rowCount();++i)if(model->data(model->index(i,0)).toString()==field)return model->setData(model->index(i,1),value);return false;}
     QStringList outbound(QWidget* widget){QStringList out;for(auto row:model->findPgn(widget->property("Id").toInt())->paramDetails)out<<row[0]+":"+row[1];return out;}
 };
-void textEdit(QWidget* w,const char* name,QString text){auto* e=w->findChild<QLineEdit*>(name);QVERIFY(e);e->setText(text);QVERIFY(QMetaObject::invokeMethod(e,"textEdited",Q_ARG(QString,text)));}
+void textEdit(QWidget* w,const char* name,QString text){auto* e=w->findChild<QLineEdit*>(name);QVERIFY(e);e->setText(text);e->setModified(true);QTest::keyClick(e,Qt::Key_Return);}
 QJsonObject values(const TestServer& server){QJsonObject result;for(auto delta:server.deltas)for(auto u:delta["updates"].toArray())for(auto v:u.toObject()["values"].toArray()){auto o=v.toObject();result[o["path"].toString()]=o["value"];}return result;}
 }
 class DepthElectricalTests: public QObject {
@@ -93,7 +94,7 @@ private slots:
             QCOMPARE(field->text(),QString::number(N2kHelper::convertN2kTemperatureToUserUnits(293.15,prefs),'f',1));
             if(unit!=0)QCOMPARE(field->text(),unit==1?QString("20.0"):QString("68.0"));
             const auto display=tree->data(tree->indexFor(first,"BatteryTemperature").siblingAtColumn(1)).toString();
-            QVERIFY2(display.contains(unit==0?"293.15":unit==1?"20":"68"),qPrintable(display));
+            QVERIFY2(display.startsWith(field->text()),qPrintable(display));
             near(first->BatteryTemperature(),293.15);near(w.field(first,"BatteryTemperature")[1].toDouble(),293.15);
         }
         auto prefs=first->UserPrefs();prefs.tempUnitIndex=1;first->setUserPrefs(prefs);
@@ -109,8 +110,8 @@ private slots:
         battery=w.window.findChild<BatteryStatus127508*>();near(battery->BatteryTemperature(),305.75);
         // Explicit historical zero-K and unavailable Layout values stay authoritative.
         for(double saved:{0.,N2kDoubleNA}){QVERIFY(w.edit(battery,"BatteryTemperature",saved));QVERIFY(w.controller->saveLayoutToJson(file));answer(QMessageBox::Yes);QVERIFY(w.controller->loadLayoutFromJson(file));battery=w.window.findChild<BatteryStatus127508*>();near(battery->BatteryTemperature(),saved);}
-        for(int i=0;i<3;++i){w.window.findChild<QAction*>("actionViewer_Rx")->setChecked(true);near(battery->BatteryTemperature(),N2kDoubleNA);w.window.findChild<QAction*>("actionSimulator_Tx")->setChecked(true);near(battery->BatteryTemperature(),N2kDoubleNA);}
-        w.window.findChild<QAction*>("actionViewer_Rx")->setChecked(true);
+        for(int i=0;i<3;++i){QVERIFY(TestDialogs::enterViewerKeepingLayout(w.window));near(battery->BatteryTemperature(),N2kDoubleNA);w.window.findChild<QAction*>("actionSimulator_Tx")->setChecked(true);near(battery->BatteryTemperature(),N2kDoubleNA);}
+        QVERIFY(TestDialogs::enterViewerKeepingLayout(w.window));
         auto* waiting=qobject_cast<BatteryStatus127508*>(w.add("127508"));near(waiting->BatteryTemperature(),N2kDoubleNA);QCOMPARE(waiting->findChild<QLineEdit*>("lineEditBatteryTemperature")->text(),"Unavailable");
         Nmea2000Handler handler;QSignalSpy received(&handler,&Nmea2000Handler::RcvdPgn);
         for(double measured:{310.25,N2kDoubleNA,0.}){
@@ -135,7 +136,7 @@ private slots:
         QVERIFY(w.edit(battery,"BatteryTemperature",299.15));
         for(double air:{298.15,N2kDoubleNA,0.}){weather->setAirTemperature(air);QTest::qWait(10);battery->setInitialGuiValues();near(battery->BatteryTemperature(),299.15);}
         auto* other=qobject_cast<BatteryStatus127508*>(w.add("127508"));near(other->BatteryTemperature(),293.15);near(battery->BatteryTemperature(),299.15);
-        w.window.findChild<QAction*>("actionViewer_Rx")->setChecked(true);weather->weatherFetched("late","ignored",280,20,1000,0,0);near(battery->BatteryTemperature(),299.15);
+        QVERIFY(TestDialogs::enterViewerKeepingLayout(w.window));weather->weatherFetched("late","ignored",280,20,1000,0,0);near(battery->BatteryTemperature(),299.15);
         w.window.findChild<QAction*>("actionSimulator_Tx")->setChecked(true);near(battery->BatteryTemperature(),299.15);near(other->BatteryTemperature(),293.15);
     }
     void electricalInitialEditingAndStates(){Workspace w;auto* dc=qobject_cast<DcStatus127506*>(w.add("127506"));auto* charger=qobject_cast<ChargerStatus127507*>(w.add("127507"));auto* battery=qobject_cast<BatteryStatus127508*>(w.add("127508"));QVERIFY(dc&&charger&&battery);QCOMPARE(dc->Pgn(),127506);QCOMPARE(dc->findChild<QLineEdit*>("lineEdit")->text(),"80");QCOMPARE(dc->findChild<QLabel*>("labelSource")->text(),"Battery");QCOMPARE(charger->BatteryInstance(),0);QCOMPARE(w.field(charger,"BatteryInstance")[1],"0");
@@ -155,7 +156,7 @@ private slots:
         QPointer<QWidget> retained(d);answer(QMessageBox::No);QVERIFY(!w.controller->loadLayoutFromJson(file));QVERIFY(retained);near(d->property("DepthBelowTransducer").toDouble(),12.34);answer(QMessageBox::Yes);QVERIFY(w.controller->loadLayoutFromJson(file));QVERIFY(!retained);d=w.window.findChild<Depth128267*>();dc=w.window.findChild<DcStatus127506*>();near(d->property("DepthBelowTransducer").toDouble(),10);QCOMPARE(w.field(d,"DepthBelowTransducer")[2],"m");QCOMPARE(w.field(dc,"TimeRemaining")[2],"s");near(w.field(dc,"TimeRemaining")[1].toDouble(),600);QCOMPARE(w.field(dc,"Capacity")[2],"C");near(w.field(dc,"Capacity")[1].toDouble(),360000);QVERIFY(input.open(QIODevice::ReadOnly));QCOMPARE(input.readAll(),original);input.close();
         const auto converted=dir.filePath("converted.json");QVERIFY(w.controller->saveLayoutToJson(converted));for(int i=0;i<3;++i){answer(QMessageBox::Yes);QVERIFY(w.controller->loadLayoutFromJson(converted));near(w.window.findChild<Depth128267*>()->DepthBelowTransducer(),10);}
     }
-    void protocolReceiveAndModes(){Workspace w;Nmea2000Handler handler;QSignalSpy received(&handler,&Nmea2000Handler::RcvdPgn);w.window.findChild<QAction*>("actionViewer_Rx")->setChecked(true);
+    void protocolReceiveAndModes(){Workspace w;Nmea2000Handler handler;QSignalSpy received(&handler,&Nmea2000Handler::RcvdPgn);QVERIFY(TestDialogs::enterViewerKeepingLayout(w.window));
         for(unsigned char id:{0,1}){tN2kMsg m;SetN2kPGN128267(m,1,10.25,-.5,50);QVERIFY(handler.RcvdPgn128267(m));auto call=received.takeLast();auto* d=qobject_cast<Depth128267*>(w.add("128267",call[1].toStringList()));near(d->DepthBelowTransducer(),10.25);near(d->Offset(),-.5);near(d->Range(),50);
             SetN2kPGN127506(m,1,id,N2kDCt_Battery,75,90,600,.12,360000);QVERIFY(handler.RcvdPgn127506(m));call=received.takeLast();auto* dc=qobject_cast<DcStatus127506*>(w.add("127506",call[1].toStringList()));QCOMPARE(dc->DCInstance(),id);QCOMPARE(dc->StateOfCharge(),75);QCOMPARE(dc->StateOfHealth(),90);near(dc->RippleVoltage(),.12);near(dc->TimeRemaining(),600);near(dc->Capacity(),360000);
             SetN2kPGN127507(m,id,id,N2kCS_Float,N2kCM_Primary,N2kOnOff_On,N2kOnOff_Off,120);QCOMPARE(int(m.Data[4]),120);QCOMPARE(int(m.Data[5]),0);QVERIFY(handler.RcvdPgn127507(m));call=received.takeLast();auto* c=qobject_cast<ChargerStatus127507*>(w.add("127507",call[1].toStringList()));QCOMPARE(c->Instance(),id);QCOMPARE(c->BatteryInstance(),id);QCOMPARE(c->ChargeState(),N2kCS_Float);QCOMPARE(c->ChargerMode(),N2kCM_Primary);QCOMPARE(c->Enabled(),N2kOnOff_On);QCOMPARE(c->EqualizationPending(),N2kOnOff_Off);near(c->EqualizationTimeRemaining(),120);
@@ -164,7 +165,7 @@ private slots:
         tN2kMsg missing;SetN2kPGN127507(missing,0,1,N2kCS_Unavailable,N2kCM_Unavailable,N2kOnOff_Unavailable,N2kOnOff_Unavailable,N2kDoubleNA);QVERIFY(handler.RcvdPgn127507(missing));auto unavailable=received.takeLast()[1].toStringList();near(unavailable[unavailable.indexOf("EqualizationTimeRemaining")+1].toDouble(),N2kDoubleNA);
         missing.DataLen=0;QVERIFY(!handler.RcvdPgn127507(missing));QVERIFY(!handler.RcvdPgn127506(missing));QVERIFY(!handler.RcvdPgn127508(missing));QVERIFY(!handler.RcvdPgn128267(missing));
         auto* table=w.window.findChild<PgnTableController*>()->getPgnTableModel();table->setCurrentPgn(w.window.findChild<Depth128267*>()->Id());QVERIFY(!(table->flags(table->index(1,1))&Qt::ItemIsEditable));
-        for(int i=0;i<3;++i){w.window.findChild<QAction*>("actionSimulator_Tx")->setChecked(true);w.window.findChild<QAction*>("actionViewer_Rx")->setChecked(true);}QVERIFY(!w.window.findChild<QAction*>("actionStart_Sending")->isChecked());QCOMPARE(w.window.findChildren<BatteryStatus127508*>().size(),2);QCOMPARE(w.window.findChildren<ChargerStatus127507*>()[1]->ChargeState(),N2kCS_Float);
+        for(int i=0;i<3;++i){w.window.findChild<QAction*>("actionSimulator_Tx")->setChecked(true);QVERIFY(TestDialogs::enterViewerKeepingLayout(w.window));}QVERIFY(!w.window.findChild<QAction*>("actionStart_Sending")->isChecked());QCOMPARE(w.window.findChildren<BatteryStatus127508*>().size(),2);QCOMPARE(w.window.findChildren<ChargerStatus127507*>()[1]->ChargeState(),N2kCS_Float);
     }
     void nativeRendering(){Workspace w;auto* d=w.add("128267");auto* dc=w.add("127506");auto* c=w.add("127507");auto* b=w.add("127508");QVERIFY(w.edit(d,"DepthBelowTransducer",10));QVERIFY(w.edit(dc,"StateOfCharge",75));QVERIFY(w.edit(c,"ChargeState",5));QVERIFY(w.edit(b,"BatteryVoltage",12.5));QVERIFY(w.edit(b,"BatteryTemperature",298.15));
         const auto dir=qEnvironmentVariable("M216B_EVIDENCE");if(dir.isEmpty())return;QDir().mkpath(dir);for(QString theme:{"Dark","Light"}){AppSettings settings(APP_COMPANY,APP_NAME);settings.setValue("Preference/StyleSheetName",theme);settings.sync();w.window.HotReloadSettings();QTest::qWait(30);for(auto* widget:{d,dc,c,b})QVERIFY(widget->grab().save(dir+"/"+theme+"-"+widget->metaObject()->className()+".png"));}

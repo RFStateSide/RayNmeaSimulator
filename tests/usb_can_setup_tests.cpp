@@ -220,7 +220,11 @@ private slots:
   auto *b=button(*s,canable);QVERIFY(b->isVisible());QVERIFY(b->isEnabled());QCOMPARE(s->font().pointSize(),points);QVERIFY(b->width()>=b->fontMetrics().horizontalAdvance(b->text()));
   QString notes;for(auto *label:b->parentWidget()->findChildren<QLabel*>())notes+=label->text();
   QVERIFY(notes.contains(canable?"115200 baud SLCAN":"2 Mbaud serial"));QVERIFY(notes.contains("250 kbps extended CAN"));
-  QVERIFY(notes.contains("Connect opens RX/standby mode"));QVERIFY(notes.contains("Enable Sending explicitly"));QVERIFY(notes.contains("STOP/F12 stops the session"));
+  QVERIFY(notes.contains("Connect opens RX/standby mode"));
+  QVERIFY(notes.contains("Enable Sending authorizes instrument TX in Generate"));
+  QVERIFY(notes.contains("separately authorize bounded route requests"));
+  QVERIFY(notes.contains("Cancel/Stop/F12 revokes route authorization"));
+  QVERIFY(notes.contains("reconnect explicitly"));
   QVERIFY(!notes.contains("experimental",Qt::CaseInsensitive));QVERIFY(!notes.contains("unqualified",Qt::CaseInsensitive));
   const auto out=qEnvironmentVariable("M231J_EVIDENCE");if(!out.isEmpty()){QDir().mkpath(out);QVERIFY(s->grab().save(out+QString("/%1-%2-%3.png").arg(prefix(canable),theme).arg(points)));}s->reject();
  }
@@ -232,8 +236,27 @@ private slots:
  void failedConnectDoesNotRetryOrAuthorize() {
   QFETCH(int,serialError);QFETCH(bool,canable);configure(canable);TxPort *p=nullptr;int opened=0;MainWindow w(nullptr,nullptr,nullptr,nullptr,[&](QObject *o){++opened;p=new TxPort;p->setParent(o);return p;});
   w.findChild<QAction*>("actionOpen_Setup_Form")->trigger();auto *s=w.findChild<DialogSetup*>();button(*s,canable)->click();auto *session=w.findChild<WaveshareSession*>();QTRY_COMPARE(session->state(),WaveshareSession::AwaitingTraffic);
-  emit p->errorOccurred(QSerialPort::SerialPortError(serialError));QVERIFY(!p->isOpen());QVERIFY(s->findChild<QLabel*>(prefix(canable)+"ConnectionStatus")->text().contains(serialError==QSerialPort::ResourceError?"disconnected":serialError==QSerialPort::PermissionError?"busy":"permissions"));QVERIFY(w.findChild<QLabel*>("sendingStatus")->toolTip().contains("serial error"));QTest::qWait(300);QCOMPARE(opened,1);QVERIFY(!w.findChild<QAction*>("actionStart_Sending")->isChecked());
-  button(*s,canable)->click();QTRY_COMPARE(session->state(),WaveshareSession::AwaitingTraffic);QCOMPARE(opened,2);QCOMPARE(p->output,config(canable));QVERIFY(!w.findChild<QLabel*>("sendingStatus")->toolTip().contains("serial error"));s->reject();
+  auto *connection=s->findChild<QLabel*>(prefix(canable)+"ConnectionStatus");
+  auto *status=w.findChild<QLabel*>("sendingStatus");
+  auto *sending=w.findChild<QAction*>("actionStart_Sending");
+  QVERIFY(connection && status && sending);
+  emit p->errorOccurred(QSerialPort::SerialPortError(serialError));
+  QVERIFY(!p->isOpen());
+  const auto failure=connection->text();
+  QVERIFY(failure.contains(serialError==QSerialPort::ResourceError?"disconnected":serialError==QSerialPort::PermissionError?"busy":"permissions"));
+  QVERIFY(failure.contains("Reconnect explicitly"));
+  QVERIFY(status->toolTip().contains(failure));
+  QTest::qWait(300);
+  QCOMPARE(opened,1);
+  QVERIFY(!sending->isChecked());
+  button(*s,canable)->click();
+  QTRY_COMPARE(session->state(),WaveshareSession::AwaitingTraffic);
+  QCOMPARE(opened,2);
+  QCOMPARE(p->output,config(canable));
+  QVERIFY(!sending->isChecked());
+  QVERIFY(!connection->text().contains(failure));
+  QVERIFY(!status->toolTip().contains(failure));
+  s->reject();
  }
 };
 QTEST_MAIN(UsbCanSetupTests)

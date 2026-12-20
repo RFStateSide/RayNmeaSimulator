@@ -149,6 +149,8 @@ def deploy(build, cmake):
                 configure = [cmake, '-S', ROOT, '-B', runtime, '-G', 'Ninja',
                              '-DCMAKE_BUILD_TYPE=Release', '-DBUILD_TESTING=OFF', '-DRAYNMEA_DEPLOYMENT=ON']
                 configure += ['-D' + k + '=' + config[k] for k in FORWARDED if config.get(k)]
+                # An empty label explicitly clears a prior candidate in the runtime cache.
+                configure.append('-DRAYNMEA_RELEASE_LABEL:STRING=' + config['RAYNMEA_RELEASE_LABEL'])
                 command(configure, log)
                 command([cmake, '--build', runtime, '--target', 'RayNmeaSimulator', '--parallel', '4'], log)
                 output = attempt.generation / 'package'

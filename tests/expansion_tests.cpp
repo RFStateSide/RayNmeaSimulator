@@ -24,6 +24,7 @@
 
 #include <QtTest>
 #include "N2kMessages.h"
+#include "memory_can_capture.h"
 #include "appsettings.h"
 #include "expansioninstruments.h"
 #include "mainwindow.h"
@@ -852,8 +853,22 @@ class ExpansionTests : public QObject
             Nmea2000Handler sender(nullptr, p);
             sender.SetInterfaceType("Actisense");
             QVERIFY(sender.InitializeActisense("MEMORY", QSerialPort::Baud115200, "0x93"));
-            QVERIFY(sender.sendPgn(code.toInt(), wire(f)));
-            QVERIFY(!p->output.isEmpty());
+            QCOMPARE(sender.sendPgn(code.toInt(), wire(f)), TransportCapabilities::experimentalActisenseTx);
+            QCOMPARE(!p->output.isEmpty(), TransportCapabilities::experimentalActisenseTx);
+#ifndef QT_DEBUG
+            MemoryCanCapture capture;
+            Nmea2000Handler can(nullptr, nullptr, &capture);
+            can.SetInterfaceType("SocketCan");
+            can.InitializeSocketCan({"testcan", 42});
+            QTRY_VERIFY(can.IsCanInterfaceOpen());
+            QVERIFY(can.sendPgn(code.toInt(), wire(f)));
+            QCOMPARE(capture.messages.size(), 1);
+            const auto &sent = capture.messages.first();
+            QCOMPARE(sent.PGN, m.PGN);
+            QCOMPARE(sent.DataLen, m.DataLen);
+            QCOMPARE(QByteArray(reinterpret_cast<const char *>(sent.Data), sent.DataLen),
+                     QByteArray(reinterpret_cast<const char *>(m.Data), m.DataLen));
+#endif
             sender.setMode(Viewer);
             const auto before = p->output;
             QVERIFY(!sender.sendPgn(code.toInt(), wire(f)));
@@ -1369,10 +1384,20 @@ class ExpansionTests : public QObject
                 auto *newUnits = added->findChild<QLabel *>("labelUnitsWaterTemperature");
                 QVERIFY(oldValue && newValue && oldLabel && newLabel && oldUnits && newUnits);
                 QCOMPARE(newValue->alignment(), oldValue->alignment());
-                QCOMPARE(newLabel->width(), oldLabel->width());
-                QVERIFY(qAbs(newValue->x() - oldValue->x()) <= 2);
-                QVERIFY(qAbs(newValue->width() - oldValue->width()) <= 2);
-                QVERIFY(qAbs(newUnits->x() - oldUnits->x()) <= 2);
+                // The captions differ. Both rows reserve at least 150 pixels and
+                // grow to fit the text, which can also widen the top-level widget.
+                for (auto *label : {oldLabel, newLabel})
+                {
+                    const int required = qMax(label->sizeHint().width(),
+                                              label->fontMetrics().horizontalAdvance(label->text()));
+                    QCOMPARE(label->width(), qMax(150, required));
+                }
+                QCOMPARE(newLabel->x(), oldLabel->x());
+                const int captionDelta = newLabel->width() - oldLabel->width();
+                const int rowDelta = added->width() - legacy.width();
+                QVERIFY(qAbs(newValue->x() - oldValue->x() - captionDelta) <= 2);
+                QVERIFY(qAbs(newValue->width() - oldValue->width() - rowDelta + captionDelta) <= 2);
+                QVERIFY(qAbs(newUnits->x() - oldUnits->x() - rowDelta) <= 2);
             }
         }
     }

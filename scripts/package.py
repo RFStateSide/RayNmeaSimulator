@@ -6,6 +6,7 @@ Inno Setup on Windows and relocatable archives on Linux. Never installs or publi
 """
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -82,7 +83,8 @@ def write(path, value):
 def inno_configuration(version, stage, output):
     def quoted(path): return str(path).replace('"', '""')
     return ('; Generated private development installer configuration.\n'
-            f'#define AppVersion "{version}"\n#define StageDir "{quoted(stage)}"\n'
+            f'#define AppVersion "{version}"\n'
+            f'#define NumericVersion "{version.partition("-")[0]}"\n#define StageDir "{quoted(stage)}"\n'
             f'#define OutputDir "{quoted(output)}"\n'
             + (ROOT / 'deployment/windows/RayNmeaSimulator.iss').read_text(encoding='utf-8'))
 
@@ -330,7 +332,12 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     stage = output / 'RayNmeaSimulator'
     stage.mkdir()
-    version = re.search(r'project\(RayNmeaSimulator VERSION ([0-9.]+)', (ROOT / 'CMakeLists.txt').read_text())[1]
+    spec = importlib.util.spec_from_file_location('ray_update_metadata', ROOT / 'deployment/update/metadata.py')
+    update_metadata = importlib.util.module_from_spec(spec); spec.loader.exec_module(update_metadata)
+    label = config['RAYNMEA_RELEASE_LABEL']
+    version = update_metadata.version(label)
+    if config['CMAKE_PROJECT_VERSION'] != version.partition('-')[0]:
+        raise RuntimeError('Reconfigure the deployment build for the current project version')
     config['Qt6Core_VERSION'] = run(args.qt / 'bin/qmake', '-query', 'QT_VERSION').strip()
     # Verify the application's actual linked resource objects, not just a source
     # allowlist. The probe is a build tool and is never copied into the package.
@@ -457,10 +464,7 @@ def main():
     (output / (artifact.name + '.sha256')).write_text(digest(artifact) + '  ' + artifact.name + '\n')
     # Local platform receipt. Assemble repository-hosted update.json only after all
     # actual distribution artifacts are verified; never upload it as a Release asset.
-    import importlib.util
-    spec = importlib.util.spec_from_file_location('ray_update_metadata', ROOT / 'deployment/update/metadata.py')
-    update_metadata = importlib.util.module_from_spec(spec); spec.loader.exec_module(update_metadata)
-    write(output / 'update-package.json', update_metadata.record(json.loads((stage / 'build-metadata.json').read_text()), artifact))
+    write(output / 'update-package.json', update_metadata.record(json.loads((stage / 'build-metadata.json').read_text()), artifact, label=label))
     print('Package:', artifact, '\nSHA256:', digest(artifact))
 
 

@@ -159,12 +159,27 @@ private slots:
         tN2kMsg message; message.SetPGN(pgn); message.Source=23;
         for (int i=0;i<minimum+3;++i) message.AddByte(0xff);
         if (pgn==129029) message.Data[42]=0;
+        if (pgn==130311) {
+            // This fixed-length expansion PGN uses signed humidity. An all-FF
+            // field decodes to a negative measurement, not the NA sentinel.
+            SetN2kPGN130311(message,0,N2kts_SeaTemperature,293.15,N2khs_OutsideHumidity,50,101300);
+            QCOMPARE(message.DataLen,minimum);
+            message.Source=23;
+            for (int i=0;i<3;++i) message.AddByte(0xff);
+        }
         for (int n=0;n<minimum;++n) { message.DataLen=n; handler.nmea2000MessageReceived(message); QCOMPARE(received.size(),0); }
         message.DataLen=minimum; handler.nmea2000MessageReceived(message); QCOMPARE(received.size(),1);
-        // Missing trailing reserved padding is tolerated; valid extensions preserved.
-        message.DataLen=minimum+3; handler.nmea2000MessageReceived(message); QCOMPARE(received.size(),2);
-        message.DataLen=-1; handler.nmea2000MessageReceived(message); QCOMPARE(received.size(),2);
-        message.DataLen=tN2kMsg::MaxDataLen+1; handler.nmea2000MessageReceived(message); QCOMPARE(received.size(),2);
+        // Legacy parsers tolerate extensions. PGN 130311 requires exactly eight bytes.
+        const int accepted=pgn==130311 ? 1 : 2;
+        message.DataLen=minimum+3; handler.nmea2000MessageReceived(message); QCOMPARE(received.size(),accepted);
+        message.DataLen=-1; handler.nmea2000MessageReceived(message); QCOMPARE(received.size(),accepted);
+        message.DataLen=tN2kMsg::MaxDataLen+1; handler.nmea2000MessageReceived(message); QCOMPARE(received.size(),accepted);
+        if (pgn==130311) {
+            message.DataLen=minimum;
+            message.Data[4]=message.Data[5]=0xff;
+            handler.nmea2000MessageReceived(message);
+            QCOMPARE(received.size(),1);
+        }
     }
     void rejectedEnginePreservesSample() {
         Workspace w; tN2kMsg message; SetN2kEngineParamRapid(message,0,1200,1000,0); message.Source=23;

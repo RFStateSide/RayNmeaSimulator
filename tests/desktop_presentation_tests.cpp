@@ -42,6 +42,7 @@
 #include <QVBoxLayout>
 #include <QStyle>
 #include <QMessageBox>
+#include <QScopeGuard>
 #include "appsettings.h"
 #include "mainwindow.h"
 #include "themes.h"
@@ -242,14 +243,24 @@ private slots:
     {
         const auto target=Themes::externalDirectories().first()+"/Dark/Dark.qss";
         QFile old(QFINDTESTDATA("fixtures/theme-dark-v1.qss"));QVERIFY(old.open(QIODevice::ReadOnly));
-        writeFile(target,old.readAll());Themes::initializeEditableResources();
+        // The repository notice was added after the v1 seed was distributed.
+        // Keep it in the fixture and reproduce the original file only in this test.
+        QCOMPARE(old.readLine().trimmed(), QByteArray("/* Copyright (C) 2026 RF StateSide LLC; SPDX-License-Identifier: AGPL-3.0-or-later */"));
+        const auto stock=old.readAll();
+        const auto restore=qScopeGuard([&] {
+            QFile::remove(target); // Disposable test profile, including on assertion failure.
+            Themes::initializeEditableResources();
+        });
+        writeFile(target,stock);
+        Themes::initializeEditableResources();
         QFile upgraded(target);QVERIFY(upgraded.open(QIODevice::ReadOnly));
         QVERIFY(upgraded.readAll().contains("@COMMON@"));upgraded.close();
-        writeFile(target,"/* owner theme */ QLabel { color: #abcdef; }");
+        const auto edited=stock+"\n/* owner theme */ QLabel { color: #abcdef; }";
+        writeFile(target,edited);
         Themes::initializeEditableResources();
         QVERIFY(Themes::styleSheet("Dark").contains("owner theme"));
-        QVERIFY(QFile::remove(target)); // Only disposable test profile.
-        Themes::initializeEditableResources();
+        QFile preserved(target);QVERIFY(preserved.open(QIODevice::ReadOnly));
+        QCOMPARE(preserved.readAll(),edited);
     }
     void systemClearsDescendantPaletteOverrides()
     {
@@ -282,6 +293,9 @@ private slots:
     }
     void themeDiscoveryAndPrecedence()
     {
+        Themes::initializeEditableResources();
+        const auto stockDark=Themes::styleSheet("Dark");
+        QVERIFY(!stockDark.isEmpty());
         const QString root = Themes::externalDirectories().first();
         const QString css = root + "/Owner/Owner.qss";
         writeFile(css, "QLabel { image: url(asset.png); } /* owner */");
@@ -291,11 +305,12 @@ private slots:
         writeFile(root + "/Dark.qss", "/* owner override */ QLabel { color: red; }");
         QCOMPARE(Themes::source("Dark"), root + "/Dark.qss");
         QVERIFY(Themes::styleSheet("Dark").contains("owner override"));
+        // A missing or invalid selection falls back to bundled Dark even with an override.
+        QCOMPARE(Themes::styleSheet("missing-theme"), stockDark);
+        writeFile(root + "/Empty.qss", "  ");
+        QCOMPARE(Themes::styleSheet("Empty"), stockDark);
         QVERIFY(QFile::remove(root + "/Dark.qss"));
         QCOMPARE(Themes::source("Dark"), root + "/Dark/Dark.qss"); // Editable first-run seed.
-        QCOMPARE(Themes::styleSheet("missing-theme"), Themes::styleSheet("Dark"));
-        writeFile(root + "/Empty.qss", "  ");
-        QCOMPARE(Themes::styleSheet("Empty"), Themes::styleSheet("Dark"));
         QVERIFY(QFile::remove(root + "/Empty.qss"));
         const QString probe = "m210-" + QFileInfo(TestProfile::root()).fileName();
         const auto directories = Themes::externalDirectories();

@@ -61,10 +61,14 @@ private slots:
     void metadataAndResources() {
         AboutDialog d;
         QCOMPARE(QApplication::applicationVersion(),QStringLiteral(APP_VERSION));
-        QCOMPARE(QStringLiteral(APP_VERSION),QString("0.1.1"));
+#ifdef QT_DEBUG
+        QCOMPARE(QStringLiteral(APP_DISPLAY_VERSION),QStringLiteral(APP_BASE_VERSION " Debug"));
+#else
+        QCOMPARE(QStringLiteral(APP_VERSION), QString(APP_DISPLAY_VERSION).replace(" ", "-"));
+#endif
         QVERIFY(!d.windowIcon().isNull());
         QVERIFY(d.findChild<QLabel*>("aboutIcon")->pixmap().width()>=112);
-        QVERIFY(d.findChild<QLabel*>("aboutVersion")->text().contains(APP_VERSION));
+        QVERIFY(d.findChild<QLabel*>("aboutVersion")->text().contains(APP_DISPLAY_VERSION));
         QFile f(":/resources/ABOUT-NOTICES.txt");QVERIFY(f.open(QIODevice::ReadOnly));
         const auto text=f.readAll();QVERIFY(text.contains("AGPL-3.0-or-later"));QVERIFY(text.contains("Timo Lappalainen"));QVERIFY(text.contains("Al Thomason"));QVERIFY(text.contains("SDL2"));QVERIFY(text.contains("CANboat"));
         QVERIFY(text.contains("Qt Charts has GPLv3/commercial"));

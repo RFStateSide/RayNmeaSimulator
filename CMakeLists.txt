@@ -1,6 +1,19 @@
 # Copyright (C) 2026 RF StateSide LLC; SPDX-License-Identifier: AGPL-3.0-or-later
 cmake_minimum_required(VERSION 3.24)
-project(RayNmeaSimulator VERSION 0.1.1 LANGUAGES CXX)
+project(RayNmeaSimulator VERSION 0.1.2 LANGUAGES CXX)
+set(RAYNMEA_RELEASE_LABEL "RC1" CACHE STRING "Prerelease label, empty for a stable build")
+set(RAYNMEA_VERSION "${PROJECT_VERSION}")
+set(RAYNMEA_DISPLAY_VERSION "${PROJECT_VERSION}")
+if(NOT "${RAYNMEA_RELEASE_LABEL}" STREQUAL "")
+    string(LENGTH "${RAYNMEA_RELEASE_LABEL}" label_length)
+    if(NOT RAYNMEA_RELEASE_LABEL MATCHES "^[A-Za-z][A-Za-z0-9]*(-[A-Za-z0-9]+)*$" OR
+       label_length GREATER 64)
+        message(FATAL_ERROR "Invalid RAYNMEA_RELEASE_LABEL")
+    endif()
+    string(APPEND RAYNMEA_VERSION "-${RAYNMEA_RELEASE_LABEL}")
+    string(APPEND RAYNMEA_DISPLAY_VERSION " ${RAYNMEA_RELEASE_LABEL}")
+endif()
+message(STATUS "RayNmeaSimulator ${RAYNMEA_VERSION}")
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -44,7 +57,9 @@ add_custom_target(raynmea_source_receipt
     COMMENT "Record application source hashes for build/package traceability")
 
 function(raynmea_common target)
-    target_compile_definitions(${target} PUBLIC APP_VERSION="${PROJECT_VERSION}" APP_NAME="RayNmeaSimulator" APP_COMPANY="RFStateSide")
+    target_compile_definitions(${target} PUBLIC APP_VERSION="${RAYNMEA_VERSION}"
+        APP_BASE_VERSION="${PROJECT_VERSION}" APP_DISPLAY_VERSION="$<IF:$<CONFIG:Debug>,${PROJECT_VERSION} Debug,${RAYNMEA_DISPLAY_VERSION}>"
+        APP_NAME="RayNmeaSimulator" APP_COMPANY="RFStateSide")
     target_include_directories(${target} PUBLIC "${PROJECT_SOURCE_DIR}/src" "${PROJECT_SOURCE_DIR}/src/widgets")
     target_link_libraries(${target} PUBLIC Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network Qt6::SerialPort Qt6::Xml Qt6::Charts Qt6::Positioning Qt6::WebSockets raynmea_marine raynmea_sdl Threads::Threads)
     if(WIN32)

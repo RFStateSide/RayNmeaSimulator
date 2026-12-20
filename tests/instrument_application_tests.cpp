@@ -38,6 +38,7 @@
 #include <QTemporaryDir>
 #include <QMdiSubWindow>
 #include "mainwindow.h"
+#include "layout_test_driver.h"
 #include "maincontroller.h"
 #include "temperaturewidget130312.h"
 #include "helper.h"
@@ -77,7 +78,7 @@ private slots:
   QVERIFY(file.open(QIODevice::ReadOnly));QCOMPARE(QJsonDocument::fromJson(file.readAll()).object()["numberOfWidgetColumns"].toInt(),1);file.close();
   controller->removeAllWidgets();controller->addWidgetAsComboboxTextChanged("HDT","New","Navigation");QVERIFY(controller->saveLayoutToJson(path));
   QVERIFY(file.open(QIODevice::ReadOnly));QCOMPARE(QJsonDocument::fromJson(file.readAll()).object()["numberOfWidgetColumns"].toInt(),1);
-  settings.setValue("Preference/WidgetColumns",2);settings.setValue("Preference/FontItalic",false);settings.setValue("Preference/UnitsTemp",2);settings.sync();window.close();
+  settings.setValue("Preference/WidgetColumns",2);settings.setValue("Preference/FontItalic",false);settings.setValue("Preference/UnitsTemp",2);settings.sync();QVERIFY(TestDialogs::closeDiscardingLayout(window));
  }
  void receivedZdaInitializationAndUpdate() {
   MainWindow window;auto *controller=window.findChild<MainController*>();QVERIFY(controller);
@@ -91,7 +92,7 @@ private slots:
   QCOMPARE(zda->findChild<QLineEdit*>("lineEditDaysSince1970")->text(),QString("10/15/2026"));
   QVERIFY(msg.Init("ZDA","GN"));for(const char *field:{"123457.50","16","10","2026","00","00"})QVERIFY(msg.AddStrField(field));
   QVERIFY(handler->RcvdSntZDA(msg,"GN"));QCOMPARE(window.findChildren<DateTimeZDA*>().size(),1);QCOMPARE(zda->GPSDay(),16);
-  QCOMPARE(zda->findChild<QLineEdit*>("lineEditDaysSince1970")->text(),QString("10/16/2026"));window.close();
+  QCOMPARE(zda->findChild<QLineEdit*>("lineEditDaysSince1970")->text(),QString("10/16/2026"));QVERIFY(TestDialogs::closeDiscardingLayout(window));
  }
  void nmea0183CoursePropagation_data() {
   QTest::addColumn<bool>("astern");
@@ -121,7 +122,7 @@ private slots:
   QVERIFY(qAbs(rmc->TrueCOG()-2.1)<1e-8);QVERIFY(qAbs(vtg->TrueCOG()-2.1)<1e-8);
   movement->setVariation(-0.1);QTest::qWait(50);
   QVERIFY(qAbs(vtg->MagneticCOG()-2.2)<1e-8);
-  window.close();
+  QVERIFY(TestDialogs::closeDiscardingLayout(window));
  }
  void nmea0183SentenceSelectionPersistence() {
   MainWindow window;auto *controller=window.findChild<MainController*>();
@@ -147,7 +148,7 @@ private slots:
   window.findChild<RecommendedMinGnssRMC*>()->findChild<QCheckBox*>("checkBoxEnabled")->click();
   QTest::qWait(50);transmit();QVERIFY(sent.isEmpty());
   sender->sendNmeaMessage();QVERIFY(sent.isEmpty());
-  window.close();
+  QVERIFY(TestDialogs::closeDiscardingLayout(window));
  }
  void movementEngineProfileReadiness_data() {
   QTest::addColumn<int>("engineCount");
@@ -173,7 +174,7 @@ private slots:
    engine->setEngineProfile(instance>=engineCount || (missingMask & (1<<instance)) ? "None" : "MerCruiser 7.4 MPI");
   }
   QFile route(TestProfile::root()+"/profile-readiness.kml");QVERIFY(route.open(QIODevice::WriteOnly));
-  route.write("<kml><Placemark><coordinates>-70,42</coordinates></Placemark><Placemark><coordinates>-70,42.1</coordinates></Placemark></kml>");route.close();
+  route.write("<kml><Placemark><LineString><coordinates>-70,42 -70,42.1</coordinates></LineString></Placemark></kml>");route.close();
   movement->findChild<QLineEdit*>("lineEditFilePath")->setText(route.fileName());
   for(const auto *name:{"checkBoxAutoPilotEnabled","checkBoxManualMovementEnabled"}) {
    auto *enabled=movement->findChild<QCheckBox*>(name);QVERIFY(enabled);
@@ -193,7 +194,7 @@ private slots:
     QVERIFY(!useVessel.isEmpty());enabled->click();
    }
   }
-  window.close();
+  QVERIFY(TestDialogs::closeDiscardingLayout(window));
  }
  void navigationMetadataPropagation() {
   MainWindow window;window.findChild<QAction*>("actionLoad_Default")->trigger();
@@ -211,7 +212,7 @@ private slots:
   QVERIFY(foundEta);
   QVERIFY(m->findChild<QLineEdit*>("lineEditTimeToWp")->text()!=n->findChild<QLineEdit*>("lineEditETATime")->text());
   v.EtaTimeS=v.RemainingTimeS=v.BearingPositionToDestinationWaypoint=N2kDoubleNA;m->VesselWpBearingChanged(v);m->setNavigationTerminated(true);QCoreApplication::processEvents();
-  QCOMPARE(n->ETATime(),N2kDoubleNA);QCOMPARE(m->findChild<QLineEdit*>("lineEditTimeToWp")->text(),QString("Unavailable"));QCOMPARE(n->findChild<QLineEdit*>("lineEditETATime")->text(),QString("Unavailable"));QVERIFY(x->NavigationTerminated());window.close();
+  QCOMPARE(n->ETATime(),N2kDoubleNA);QCOMPARE(m->findChild<QLineEdit*>("lineEditTimeToWp")->text(),QString("Unavailable"));QCOMPARE(n->findChild<QLineEdit*>("lineEditETATime")->text(),QString("Unavailable"));QVERIFY(x->NavigationTerminated());QVERIFY(TestDialogs::closeDiscardingLayout(window));
  }
  void movementNavigationReferenceAndReverse() {
   MainWindow window;window.findChild<QAction*>("actionLoad_Default")->trigger();
@@ -225,13 +226,13 @@ private slots:
   QCOMPARE(movement->SOG(),4.0);
   QTest::qWait(1100); // A display refresh must not become a delayed helm edit.
   QVERIFY(qAbs(movement->Heading()-M_PI/2)<1e-8);
-  window.close();
+  QVERIFY(TestDialogs::closeDiscardingLayout(window));
  }
  void routeManualSpeedUsesDisplayUnits() {
   MainWindow window;window.findChild<QAction*>("actionLoad_Default")->trigger();
   auto *m=window.findChild<GeneratorVesselMovement*>();QVERIFY(m);
   QFile route(TestProfile::root()+"/speed-test.kml");QVERIFY(route.open(QIODevice::WriteOnly));
-  route.write("<kml><Placemark><coordinates>-70,42</coordinates></Placemark><Placemark><coordinates>-70,42.1</coordinates></Placemark></kml>");route.close();
+  route.write("<kml><Placemark><LineString><coordinates>-70,42 -70,42.1</coordinates></LineString></Placemark></kml>");route.close();
   m->findChild<QLineEdit*>("lineEditFilePath")->setText(route.fileName());
   m->findChild<QComboBox*>("comboBoxSpeedSource")->setCurrentIndex(0);
   auto *speed=m->findChild<QDoubleSpinBox*>("doubleSpinBoxSpeed");speed->setValue(12);
@@ -239,14 +240,14 @@ private slots:
   auto *sim=m->findChild<AutoPilotSimulator*>();QVERIFY(sim);
   QCOMPARE(sim->getSpeed(),N2kHelper::convertUserSpeedToN2kUnits(12,m->UserPrefs()));
   speed->setValue(15);QCOMPARE(sim->getSpeed(),N2kHelper::convertUserSpeedToN2kUnits(15,m->UserPrefs()));
-  enabled->click();window.close();
+  enabled->click();QVERIFY(TestDialogs::closeDiscardingLayout(window));
  }
  void invalidRouteDoesNotEnableAutopilot() {
   MainWindow window;window.findChild<QAction*>("actionLoad_Default")->trigger();
   auto *movement=window.findChild<GeneratorVesselMovement*>();QVERIFY(movement);
   movement->findChild<QLineEdit*>("lineEditFilePath")->setText(TestProfile::root()+"/missing.kml");
   auto *enabled=movement->findChild<QCheckBox*>("checkBoxAutoPilotEnabled");enabled->click();
-  QVERIFY(!enabled->isChecked());QVERIFY(movement->NavigationTerminated());window.close();
+  QVERIFY(!enabled->isChecked());QVERIFY(movement->NavigationTerminated());QVERIFY(TestDialogs::closeDiscardingLayout(window));
  }
  void themePreference_data() {
   QTest::addColumn<QString>("saved");
@@ -268,7 +269,7 @@ private slots:
    MainWindow window;
    QCOMPARE(window.styleSheet(),RuntimeResources::styleSheet(expected));
    if(!Themes::isSystem(expected)) QVERIFY(!window.styleSheet().isEmpty());
-   window.show();QTest::qWait(10);window.close();
+   window.show();QTest::qWait(10);QVERIFY(TestDialogs::closeDiscardingLayout(window));
   }
   settings.sync();
   QCOMPARE(settings.contains(key),!saved.isNull());
@@ -293,7 +294,7 @@ private slots:
    QCOMPARE(restarted.styleSheet(),RuntimeResources::styleSheet("Teal Dark"));
    DialogSetup setup;setup.show();QTest::qWait(10);
    QCOMPARE(setup.findChild<QComboBox*>("comboBoxAppTheme")->currentText(),QString("Teal Dark"));
-   setup.hide();restarted.close();
+   setup.hide();QVERIFY(TestDialogs::closeDiscardingLayout(restarted));
   }
   settings.setValue("Preference/StyleSheetName","darkeum");settings.sync();
  }
@@ -320,7 +321,7 @@ private slots:
   window.findChild<QAction*>("actionLoad_Default")->trigger();
   QCOMPARE(window.findChild<PgnTableController*>()->getPgnTableModel()->getPgnList().size(),0);
   QVERIFY(custom.open(QIODevice::ReadOnly));QCOMPARE(custom.readAll(),customized);custom.close();custom.remove();
-  window.close();
+  QVERIFY(TestDialogs::closeDiscardingLayout(window));
  }
  void unavailableProfiles_data() {
   QTest::addColumn<QByteArray>("contents");
@@ -397,7 +398,7 @@ private slots:
    const auto file=TestProfile::root()+"/m17-cycle.json";controller->saveLayoutToJson(file);
    controller->removeAllWidgets();QTest::qWait(50);controller->loadLayoutFromJson(file);
    QCOMPARE(window.findChildren<GeneratorEngine*>().size(),count);
-   controller->removeAllWidgets();window.close();
+   controller->removeAllWidgets();QVERIFY(TestDialogs::closeDiscardingLayout(window));
   }
  }
  void profilePersistence_data() {
@@ -458,12 +459,13 @@ private slots:
   }
   root["layouts"]=modified;
   QVERIFY(f.open(QIODevice::WriteOnly|QIODevice::Truncate));f.write(QJsonDocument(root).toJson());f.close();
-   if(mode=="invalid") {
+  // Format 2 requires an explicit text profile even when a setup default exists.
+  if(mode=="invalid" || mode=="legacy") {
     const auto before=engines;QSignalSpy replacing(c,&MainController::layoutAboutToReplace);
     QVERIFY(!c->loadLayoutFromJson(path));QCOMPARE(replacing.size(),0);
     QCOMPARE(window.findChildren<GeneratorEngine*>(),before);
     for(auto *engine:before)QVERIFY(engine->EngineRunning());
-    window.close();return;
+    QVERIFY(TestDialogs::closeDiscardingLayout(window));return;
    }
   if(mode=="curve") {
    QFile bad(dir.path()+"/bad.json");QVERIFY(bad.open(QIODevice::WriteOnly));
@@ -471,16 +473,14 @@ private slots:
    qputenv("RAYNMEA_TEST_ENGINE_PROFILES",bad.fileName().toUtf8());
   }
   for(int cycle=0;cycle<3;++cycle) {
-   c->removeAllWidgets();QTest::qWait(30);c->loadLayoutFromJson(path);
+   c->removeAllWidgets();QTest::qWait(30);QVERIFY(c->loadLayoutFromJson(path));
    engines=window.findChildren<GeneratorEngine*>();QCOMPARE(engines.size(),mode=="single"?1:2);
    for(auto *v:window.findChildren<GeneratorVesselMovement*>())QVERIFY(!v->StartEngineEnabled());
    for(auto *e:engines) {
     const int instance=e->EngineInstance();QVERIFY(instance==0 || instance==1);
     QString expected=instance==0?first:second;
-    if(mode=="legacy")expected=(setup=="Removed default"?QString("None"):setup);
-    else if(mode=="missing")expected="Unavailable saved engine";
+    if(mode=="missing")expected="Unavailable saved engine";
     else if(mode=="none")expected="None";
-    else if(mode=="invalid")expected="";
     QCOMPARE(e->engineProfile(),expected);
     QCOMPARE(e->findChild<QComboBox*>("comboBoxVesselEngine")->currentText(),expected);
     QVERIFY(!e->EngineRunning());
@@ -524,7 +524,7 @@ private slots:
   for(auto *e:engines) {
    e->setEngineProfile(first);QVERIFY(e->profileReady());e->setEngineRunning(true);QVERIFY(e->EngineRunning());e->setEngineRunning(false);
   }
-  c->removeAllWidgets();window.close();
+  c->removeAllWidgets();QVERIFY(TestDialogs::closeDiscardingLayout(window));
  }
  void movingPositions() {
   MainWindow window;auto *c=window.findChild<MainController*>();
@@ -542,7 +542,7 @@ private slots:
   QVERIFY(qAbs(gga->Longitude()-gnss->Longitude())<1e-7);
   QVERIFY(qAbs(gga->Latitude()-v->Latitude())<1e-7);
   for(auto *e:window.findChildren<GeneratorEngine*>()) QVERIFY(e->EngineRunning());
-  c->removeAllWidgets();window.close();
+  c->removeAllWidgets();QVERIFY(TestDialogs::closeDiscardingLayout(window));
  }
  void receivedRmcRouting() {
   MainWindow window;
@@ -559,7 +559,7 @@ private slots:
   QVERIFY(handler->RcvdSntRMC(msg,"GP"));QCOMPARE(window.findChildren<RecommendedMinGnssRMC*>().size(),2);
   const auto list=tables->getPgnTableModel()->getPgnList();QCOMPARE(list.size(),2);
   QVERIFY(list[0].source!=list[1].source);
-  controller->removeAllWidgets();window.close();
+  controller->removeAllWidgets();QVERIFY(TestDialogs::closeDiscardingLayout(window));
  }
  void nativeAcceptanceSequence() {
   AppSettings settings(APP_COMPANY,APP_NAME);
@@ -581,23 +581,27 @@ private slots:
    auto *area=window.findChild<QMdiArea*>();QVERIFY(area);
    for(auto *clock:window.findChildren<GeneratorDateTime*>())
     for(auto *timer:clock->findChildren<QTimer*>()) timer->stop();
+   // Adding a widget rebuilds bindings and invalidates queued generator deliveries.
+   controller->addWidgetAsComboboxTextChanged("GGA","M14 GGA","Navigation");
+   // Deliver queued restoration of saved parameters before simulating user edits.
+   QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
    auto *weather=window.findChild<GeneratorWeather*>();QVERIFY(weather);
    weather->setEnabled(true);
-   weather->weatherFetched("M14 synthetic","No live requests",293.15,50,1006.1,0,0);
    auto *clock=window.findChild<GeneratorDateTime*>();QVERIFY(clock);
    clock->setDaysSince1970(QDate(1970,1,1).daysTo(QDate(2024,3,1)));
    clock->setSecondsSinceMidnight(43200);clock->setLocalOffset(-240);
    auto *movement=window.findChild<GeneratorVesselMovement*>();QVERIFY(movement);
    movement->setEnabled(true);movement->setLatitude(-42.123456);movement->setLongitude(70.654321);
-   controller->addWidgetAsComboboxTextChanged("GGA","M14 GGA","Navigation");
    auto *gga=window.findChild<GlobalPositioningGGA*>();QVERIFY(gga);
    gga->setGPSQualityIndicator(1);gga->setSatelliteCount(12);gga->setHDOP(0.8);
    QTest::qWait(100);
    QCOMPARE(model->getPgnList().size(),36);
    auto *outside=window.findChild<OutsideEnvironmental130310*>();QVERIFY(outside);
-   QCOMPARE(outside->AtmosphericPressure(),100610.0);
+   // Apply the observation after queued layout and position updates settle.
+   weather->weatherFetched("M14 synthetic","No live requests",293.15,50,1006.1,0,0);
+   QTRY_COMPARE(outside->AtmosphericPressure(),100610.0);
    auto *local=window.findChild<DateTime129033*>();QVERIFY(local);
-   QCOMPARE(local->findChild<QLineEdit*>("lineEditDaysSince1970")->text(),QString("03/01/2024"));
+   QTRY_COMPARE(local->findChild<QLineEdit*>("lineEditDaysSince1970")->text(),QString("03/01/2024"));
    auto *gnss=window.findChild<GnssPositionData129029*>();QVERIFY(gnss);
    auto prefs=gnss->UserPrefs();prefs.latLongUnitIndex=1;gnss->setUserPrefs(prefs);gnss->setInitialGuiValues();
    QVERIFY(gnss->findChild<QLineEdit*>("lineEditLatitude")->text().endsWith("S"));
@@ -609,36 +613,38 @@ private slots:
    for(auto *e:window.findChildren<GeneratorEngine*>())
     e->findChild<QComboBox*>("comboBoxVesselEngine")->setCurrentText(e->EngineInstance()==0?"MerCruiser 7.4 MPI":"Mercury 25 HP FourStroke");
    const QString name=QString("M14-acceptance-%1").arg(cycle);
-   QTimer::singleShot(0, [name] {
-    for(auto *w:QApplication::topLevelWidgets())
-     if(auto *d=qobject_cast<QInputDialog*>(w)) {d->setTextValue(name);d->accept();}
-   });
-   action("actionSave");
+   QVERIFY(TestDialogs::saveLayoutAs(window, name));
    QVERIFY(QFile::exists(AppPaths::layoutsDirectory()+"/"+name+".json"));
    QTimer dialogResponder;
-   connect(&dialogResponder,&QTimer::timeout,[name] {
-    for(auto *w:QApplication::topLevelWidgets()) {
-     if(auto *d=qobject_cast<QDialog*>(w);d && d->windowTitle()=="Load Layout") {
-      d->findChild<QComboBox*>()->setCurrentText(name);d->accept();
-     } else if(auto *box=qobject_cast<QMessageBox*>(w)) box->button(QMessageBox::Yes)->click();
+   int selections=0;
+   connect(&dialogResponder,&QTimer::timeout,[&] {
+    auto *dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+    if (!dialog) return;
+    // The confirmation and the picker both have the title "Load Layout".
+    if (auto *box=qobject_cast<QMessageBox*>(dialog); box && box->objectName()=="layoutOperationDialog") {
+     const auto choice=box->button(QMessageBox::Discard) ? QMessageBox::Discard : QMessageBox::Yes;
+     if (auto *button=box->button(choice)) { button->click(); return; }
+    } else if (dialog->windowTitle()=="Load Layout") {
+     if (auto *picker=dialog->findChild<QComboBox*>(); picker && picker->findText(name)>=0) {
+      picker->setCurrentText(name);
+      ++selections;
+      dialog->accept();
+      return;
+     }
     }
+    dialog->reject();
+    QFAIL("Unexpected layout dialog or missing saved layout");
    });
-   dialogResponder.start(25);action("actionLoad");dialogResponder.stop();
+   dialogResponder.start(5);
+   action("actionLoad");
+   QCOMPARE(selections,1);
    QCOMPARE(model->getPgnList().size(),36);
-   QTimer::singleShot(0, [] {
-    for(auto *w:QApplication::topLevelWidgets())
-     if(auto *d=qobject_cast<QMessageBox*>(w)) d->button(QMessageBox::Yes)->click();
-   });
    action("actionClear_All");
    QCOMPARE(model->getPgnList().size(),0);
    QTest::qWait(100);
-   QTimer::singleShot(0, [name] {
-    for(auto *w:QApplication::topLevelWidgets())
-     if(auto *d=qobject_cast<QDialog*>(w);d && d->windowTitle()=="Load Layout") {
-      d->findChild<QComboBox*>()->setCurrentText(name);d->accept();
-     }
-   });
    action("actionLoad");
+   dialogResponder.stop();
+   QCOMPARE(selections,2);
    QTest::qWait(100);
    QCOMPARE(model->getPgnList().size(),36);
    for(auto *restoredClock:window.findChildren<GeneratorDateTime*>())
@@ -658,7 +664,7 @@ private slots:
    controller->removeAllWidgets();
    QTest::qWait(100);
   }
-  window.close();
+  QVERIFY(TestDialogs::closeDiscardingLayout(window));
  }
 };
 int main(int argc,char **argv) {

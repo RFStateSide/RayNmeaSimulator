@@ -143,7 +143,9 @@ UpdateResult UpdateChecker::parseManifest(const QByteArray &data,const QString &
     if(data.size()>128*1024)return r;
     QJsonParseError error;auto doc=QJsonDocument::fromJson(data,&error);
     if(error.error!=QJsonParseError::NoError||!doc.isObject())return r;
-    const auto obj=doc.object();r.latest=obj.value("version").toString();r.tag="v"+r.latest;
+    const auto obj=doc.object();r.latest=obj.value("version").toString();
+    // Package names retain the display label, while release tags use lower case.
+    r.tag="v"+r.latest.toLower();
     auto v=version(r.latest);auto comparison=compareVersions(r.latest,installed);
     if(!v||!comparison||obj.value("schema")!=QJsonValue(1)||obj.value("repository").toString()!=repository||!obj.value("downloads").isObject())return r;
     const auto downloads=obj.value("downloads").toObject();

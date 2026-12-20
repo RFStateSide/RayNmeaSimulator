@@ -36,6 +36,7 @@
 #include <QStatusBar>
 #include <QTemporaryDir>
 #include "mainwindow.h"
+#include "layout_test_driver.h"
 #include "appsettings.h"
 #include "apppaths.h"
 #include "depth128267.h"
@@ -70,7 +71,7 @@ struct Dialogs {
                 else b->reject();
             } else if(auto *input=qobject_cast<QInputDialog*>(d)) {
                 defaults<<input->textValue(); if(cancelName) input->reject(); else {input->setTextValue(name);input->accept();}
-            } else d->reject();
+            } else if (!TestDialogs::chooseLayout(d)) d->reject();
         }); timer.start(0);
     }
 };
@@ -95,11 +96,11 @@ private slots:
         QVERIFY(c->layoutFilePath().isEmpty());QCOMPARE(c->layoutSaveName(),QString("defaultLayout"));
         add(w);const auto loaded=dir.filePath("MyVessel.json");QVERIFY(c->saveLayoutToJson(loaded));c->removeAllWidgets();
         QVERIFY(c->loadLayoutFromJson(loaded));QCOMPARE(c->layoutFilePath(),loaded);QCOMPARE(c->layoutSaveName(),QString("MyVessel"));
-        d.cancelName=true;saveAs(w);QCOMPARE(d.defaults.last(),QString("MyVessel"));QCOMPARE(c->layoutFilePath(),loaded);
+        d.cancelName=true;saveAs(w);QCOMPARE(d.defaults.value(d.defaults.size()-1),QString("MyVessel"));QCOMPARE(c->layoutFilePath(),loaded);
         d.cancelName=false;d.name="NewVessel";saveAs(w);QCOMPARE(c->layoutSaveName(),d.name);QVERIFY(!c->layoutNeedsSave());
         const auto saved=AppPaths::layoutSavePath(d.name);QCOMPARE(c->layoutFilePath(),saved);QVERIFY(QFile::exists(saved));
-        d.cancelName=true;saveAs(w);QCOMPARE(d.defaults.last(),QString("NewVessel"));QCOMPARE(c->layoutFilePath(),saved);
-        c->removeAllWidgets();QVERIFY(c->layoutFilePath().isEmpty());QCOMPARE(c->layoutSaveName(),QString("defaultLayout"));saveAs(w);QCOMPARE(d.defaults.last(),QString("defaultLayout"));
+        d.cancelName=true;saveAs(w);QCOMPARE(d.defaults.value(d.defaults.size()-1),QString("NewVessel"));QCOMPARE(c->layoutFilePath(),saved);
+        c->removeAllWidgets();QVERIFY(c->layoutFilePath().isEmpty());QCOMPARE(c->layoutSaveName(),QString("defaultLayout"));saveAs(w);QCOMPARE(d.defaults.value(d.defaults.size()-1),QString("defaultLayout"));
     }
     void failedOperationsPreserveIdentity() {
         MainWindow w;Dialogs d;auto *c=controller(w);QTemporaryDir dir;add(w);const auto p=dir.filePath("Good.json");QVERIFY(c->saveLayoutToJson(p));add(w);

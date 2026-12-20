@@ -42,6 +42,8 @@
 #include "apppaths.h"
 #include "appsettings.h"
 #include "mainwindow.h"
+#include "viewer_test_driver.h"
+#include "layout_test_driver.h"
 #include "uihelper.h"
 #include "themes.h"
 #include "runtimeresources.h"
@@ -56,10 +58,7 @@ MainController *controller(MainWindow &w){return w.findChild<MainController*>();
 PgnTableModel *model(MainWindow &w){return w.findChild<PgnTableController*>()->getPgnTableModel();}
 // Drive only these isolated test dialogs. No production polling or delayed workarounds.
 void saveAs(MainWindow &w,const QString &name,bool confirm){
- QTimer responder;responder.setInterval(1);QObject::connect(&responder,&QTimer::timeout,&w,[&]{for(auto *widget:QApplication::topLevelWidgets()){
-  if(auto *d=qobject_cast<QInputDialog*>(widget)){d->setTextValue(name);d->accept();}
-  else if(auto *box=qobject_cast<QMessageBox*>(widget))box->button(confirm?QMessageBox::Yes:QMessageBox::No)->click();
- }});responder.start();trigger(w,"actionSave");
+ QVERIFY(TestDialogs::saveLayoutAs(w, name, confirm));
 }
 void confirmLoad(){QTimer::singleShot(0,[]{for(auto *w:QApplication::topLevelWidgets())if(auto*b=qobject_cast<QMessageBox*>(w))b->button(QMessageBox::Yes)->click();});}
 }
@@ -165,20 +164,35 @@ private slots:
  }
  void routeSelection_data(){QTest::addColumn<QString>("extension");QTest::newRow("GPX")<<"gpx";QTest::newRow("KML")<<"kml";}
  void routeSelection(){
-  QFETCH(QString,extension);const auto route=profile->path()+"/existing routes/Owner."+extension;write(route,"unchanged route fixture");
+  QFETCH(QString,extension);const auto route=profile->path()+"/existing routes/Owner."+extension;
+  const QByteArray contents = extension=="gpx"
+      ? "<gpx><rte><rtept lat='42' lon='-70'/><rtept lat='42.1' lon='-70'/></rte></gpx>"
+      : "<kml><Placemark><LineString><coordinates>-70,42 -70,42.1</coordinates></LineString></Placemark></kml>";
+  write(route,contents);
   write(AppPaths::legacyDirectory()+"/routes/Legacy."+extension,"legacy route");
   QCOMPARE(AppPaths::routeDialogDirectory(),AppPaths::legacyDirectory()+"/routes");
-  GeneratorVesselMovement w(1,"Movement",nullptr);auto*edit=w.findChild<QLineEdit*>("lineEditFilePath");QVERIFY(edit);edit->setText(route);QCOMPARE(AppPaths::routeDialogDirectory(route),QFileInfo(route).absolutePath());
-  QTimer::singleShot(0,[&]{for(auto *top:QApplication::topLevelWidgets())if(auto*d=qobject_cast<QFileDialog*>(top)){
-   QCOMPARE(d->fileMode(),QFileDialog::ExistingFile);QVERIFY(d->nameFilters().first().contains("*.gpx *.kml"));QCOMPARE(d->directory().absolutePath(),QFileInfo(route).absolutePath());d->selectFile(route);static_cast<QDialog*>(d)->accept();}});
-  QVERIFY(QMetaObject::invokeMethod(&w,"on_pushButtonSelectRouteFile_clicked"));QCOMPARE(edit->text(),route);QCOMPARE(read(route),QByteArray("unchanged route fixture"));
+  GeneratorVesselMovement w(1,"Movement",nullptr);auto*edit=w.findChild<QLineEdit*>("lineEditFilePath");QVERIFY(edit);const auto previous=QFileInfo(route).absolutePath()+"/previous."+extension;
+  write(previous,contents);edit->setText(previous);QCOMPARE(AppPaths::routeDialogDirectory(previous),QFileInfo(route).absolutePath());
+  QString filter, directory;
+  QFileDialog::FileMode mode = QFileDialog::AnyFile;
+  QTimer::singleShot(0,[&]{
+   if(auto *d=qobject_cast<QFileDialog*>(QApplication::activeModalWidget())){
+    mode=d->fileMode();filter=d->nameFilters().value(0);directory=d->directory().absolutePath();
+    d->selectFile(route);static_cast<QDialog*>(d)->accept();
+   }
+  });
+  QVERIFY(QMetaObject::invokeMethod(&w,"on_pushButtonSelectRouteFile_clicked"));
+  QCOMPARE(mode,QFileDialog::ExistingFile);
+  QVERIFY(filter.contains("*.gpx") && filter.contains("*.kml"));
+  QCOMPARE(directory,QFileInfo(route).absolutePath());
+  QCOMPARE(edit->text(),route);QCOMPARE(read(route),contents);
   QTimer::singleShot(0,[]{for(auto*top:QApplication::topLevelWidgets())if(auto*d=qobject_cast<QFileDialog*>(top))d->reject();});QVERIFY(QMetaObject::invokeMethod(&w,"on_pushButtonSelectRouteFile_clicked"));QCOMPARE(edit->text(),route);QVERIFY(QFileInfo(AppPaths::routesDirectory()).isDir());
  }
  void settingsAndLifecycleIsolation(){
   AppSettings settings(APP_COMPANY,APP_NAME);settings.setValue("Vessel/EnvironmentalInfluence",true);settings.setValue("Preference/StyleSheetName","Light");settings.sync();QVERIFY(settings.fileName().startsWith(profile->path()));QVERIFY(!settings.fileName().startsWith(AppPaths::dataDirectory()));
   write(legacy("defaultLayout"),read(":/defaults/defaultLayout.json"));MainWindow w;trigger(w,"actionLoad_Default");auto*movement=w.findChild<GeneratorVesselMovement*>();QVERIFY(movement);
   const auto count=model(w)->getPgnList().size();QPointer<GeneratorVesselMovement> before=movement;
-  w.findChild<QAction*>("actionViewer_Rx")->setChecked(true);w.findChild<QAction*>("actionSimulator_Tx")->setChecked(true);QCOMPARE(model(w)->getPgnList().size(),count);QVERIFY(before);QVERIFY(!w.findChild<QAction*>("actionStart_Sending")->isChecked());
+  QVERIFY(TestDialogs::enterViewerKeepingLayout(w));w.findChild<QAction*>("actionSimulator_Tx")->setChecked(true);QCOMPARE(model(w)->getPgnList().size(),count);QVERIFY(before);QVERIFY(!w.findChild<QAction*>("actionStart_Sending")->isChecked());
   trigger(w,"actionSave_Layout_as_Default");QVERIFY(QFileInfo::exists(current("defaultLayout")));confirmLoad();trigger(w,"actionLoad_Default");QVERIFY(before.isNull());QCOMPARE(model(w)->getPgnList().size(),count);QVERIFY(settings.value("Vessel/EnvironmentalInfluence").toBool());QVERIFY(!w.findChild<QAction*>("actionStart_Sending")->isChecked());
  }
 };

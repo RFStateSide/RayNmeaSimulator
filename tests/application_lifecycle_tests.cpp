@@ -33,6 +33,7 @@
 #include <QTemporaryDir>
 #include <QMdiSubWindow>
 #include "mainwindow.h"
+#include "layout_test_driver.h"
 #include "maincontroller.h"
 #include "temperaturewidget130312.h"
 #include "helper.h"
@@ -72,11 +73,7 @@ private slots:
     QTest::qWait(1200);
    }
    const QString name=QString("Test1-%1").arg(cycle);
-   QTimer::singleShot(0, [name] {
-    for(auto *w:QApplication::topLevelWidgets())
-     if(auto *d=qobject_cast<QInputDialog*>(w)) {d->setTextValue(name);d->accept();}
-   });
-   action("actionSave");
+   QVERIFY(TestDialogs::saveLayoutAs(window, name));
    QVERIFY(QFile::exists(AppPaths::layoutsDirectory()+"/"+name+".json"));
    QTimer::singleShot(0, [] {
     for(auto *w:QApplication::topLevelWidgets())
@@ -100,7 +97,7 @@ private slots:
    controller->removeAllWidgets();
    QTest::qWait(100);
   }
-  window.close();
+  QVERIFY(TestDialogs::closeDiscardingLayout(window));
  }
 };
 int main(int argc,char **argv) {

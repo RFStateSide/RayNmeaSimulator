@@ -6,6 +6,15 @@ See the complete [Windows instructions](windows/README.md),
 [native Linux instructions](linux/README.md), and
 [Debian 12 ARM64 instructions](linux/README-Debian12-ARM64.md).
 
+The numeric project version is 0.1.2. The CMake cache entry
+`RAYNMEA_RELEASE_LABEL` defaults to `RC1`. Release builds display
+`0.1.2 RC1` and packages use `0.1.2-RC1`. The corresponding tag format is
+`v0.1.2-rc1`. Existing build directories retain their cached label. Set it
+explicitly when changing candidates or clear it for a stable build
+(`-DRAYNMEA_RELEASE_LABEL:STRING=`). When merging package receipts, pass
+`--label` with the same value if it differs from the project default.
+Keep candidate manifests under `build/` and leave the stable update feed unchanged.
+
 Deploy builds platform-specific installation packages in fresh internal generations.
 Validate each artifact on the supported target environment, retain its matching
 source and notices, and verify hashes before distribution. See

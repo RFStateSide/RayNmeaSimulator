@@ -204,6 +204,7 @@ private slots:
         for(int i=0;i<30;++i){prefs.distanceUnitIndex=i%3;op->setUserPrefs(prefs);QCOMPARE(op->WindlassLineSpeed(),3.048);QCOMPARE(w.model->parameterUpdatedAt(op->Id(),"WindlassLineSpeed"),updated);QCOMPARE(unit->text(),prefs.distanceUnitIndex==0?QString("m/min"):QString("ft/min"));}
         bool picked=false;QTimer::singleShot(0,[&]{auto *menu=qobject_cast<QMenu*>(QApplication::activePopupWidget());if(menu && menu->actions().size()==3){picked=true;QTest::mouseClick(menu,Qt::LeftButton,Qt::NoModifier,menu->actionGeometry(menu->actions()[0]).center());}});
         QTest::mouseClick(unit,Qt::LeftButton);QVERIFY(picked);QCOMPARE(op->UserPrefs().distanceUnitIndex,0u);QCOMPARE(unit->text(),QString("m/min"));QCOMPARE(op->WindlassLineSpeed(),3.048);
+        w.window.activateWindow();QApplication::setActiveWindow(&w.window);
         edit->setFocus();QTRY_VERIFY(edit->hasFocus());edit->selectAll();QTest::keyClicks(edit,"1.23456789");prefs=op->UserPrefs();prefs.distanceUnitIndex=2;op->setUserPrefs(prefs);op->setSID(9);QCOMPARE(edit->text(),QString("1.23456789"));QCOMPARE(unit->text(),QString("m/min"));
         QVERIFY(QMetaObject::invokeMethod(edit,"editingFinished",Qt::DirectConnection));QCOMPARE(op->WindlassLineSpeed(),1.23456789);QCOMPARE(unit->text(),QString("ft/min"));
         edit->selectAll();QTest::keyClicks(edit,"20");QVERIFY(QMetaObject::invokeMethod(edit,"editingFinished",Qt::DirectConnection));QVERIFY(qAbs(op->WindlassLineSpeed()-6.096)<1e-12);

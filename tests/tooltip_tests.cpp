@@ -41,6 +41,7 @@
 #include <QTreeView>
 #include <QTableView>
 #include "mainwindow.h"
+#include "viewer_test_driver.h"
 #include "appsettings.h"
 #include "engineprofiledialog.h"
 #include "generatorengine.h"
@@ -116,7 +117,7 @@ private slots:
         ViewProbe treeEvents,tableEvents; tree->viewport()->installEventFilter(&treeEvents); table->viewport()->installEventFilter(&tableEvents);
         apply(w,false); hover(tree->viewport()); hover(table->viewport()); QCOMPARE(treeEvents.deliveries,0); QCOMPARE(tableEvents.deliveries,0);
         const auto index=tree->model()->index(0,0); QVERIFY(index.isValid());
-        action(w,"actionViewer_Rx")->setChecked(true); action(w,"actionSimulator_Tx")->setChecked(true);
+        QVERIFY(TestDialogs::enterViewerKeepingLayout(w)); action(w,"actionSimulator_Tx")->setChecked(true);
         auto *controller=w.findChild<MainController *>(); QVERIFY(controller);
         QTimer::singleShot(0,[] { for (auto *widget:QApplication::topLevelWidgets()) if (auto *box=qobject_cast<QMessageBox *>(widget)) box->button(QMessageBox::Yes)->click(); });
         action(w,"actionLoad_Default")->trigger(); QTest::qWait(60);

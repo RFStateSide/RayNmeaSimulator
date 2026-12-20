@@ -4,6 +4,12 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location('update_metadata',ROOT/'deployment/update/metadata.py');module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
 class MetadataTests(unittest.TestCase):
+ def test_release_label(self):
+  base=module.version('')
+  self.assertEqual(module.version('RC1'),base+'-RC1')
+  self.assertEqual(module.version('Beta-RC2'),base+'-Beta-RC2')
+  for label in ('../RC1','RC 1','-RC1','RC1/','RC--1','A'*65):
+   with self.assertRaises(ValueError):module.version(label)
  def test_actual_version_and_platform_receipts(self):
   for arch,os,variant,key,suffix in [('AMD64','Windows','native','windows-x86_64','Windows-x64.zip'),('x86_64','Linux','native','linux-x86_64','Linux-x86_64.tar.gz'),('aarch64','Linux','native','linux-arm64','Linux-aarch64.tar.gz'),('aarch64','Linux','Debian12','linux-arm64-debian12','Linux-aarch64-Debian12.tar.gz')]:
    with self.subTest(key=key),tempfile.TemporaryDirectory(dir=ROOT/'build') as d:
@@ -31,14 +37,14 @@ class MetadataTests(unittest.TestCase):
    wrong=folder/exe;wrong.write_bytes(b'installer fixture')
    with self.assertRaises(ValueError):module.record(meta,wrong)
  def test_actual_repository_manifest(self):
-  value=json.loads((ROOT/'deployment/update/update.json').read_text());merged=module.merge([value]);self.assertEqual(set(merged['downloads']),module.KEYS);self.assertEqual(merged['downloads'],value['downloads'])
+  value=json.loads((ROOT/'deployment/update/update.json').read_text());merged=module.merge([value],expected_version=value['version']);self.assertEqual(set(merged['downloads']),module.KEYS);self.assertEqual(merged['downloads'],value['downloads'])
  def test_hostile_repository_manifest_receipts(self):
   original=json.loads((ROOT/'deployment/update/update.json').read_text())
   for field,bad in [('schema',True),('repository','RFStateSide/RayNmeaSimulator-Archive')]:
    value=json.loads(json.dumps(original));value[field]=bad
-   with self.assertRaises(ValueError):module.merge([value])
+   with self.assertRaises(ValueError):module.merge([value],expected_version=value['version'])
   value=json.loads(json.dumps(original));value['downloads']['linux-arm64-debian12']['required_abi']['GLIBC']='2.38'
-  with self.assertRaises(ValueError):module.merge([value])
+  with self.assertRaises(ValueError):module.merge([value],expected_version=value['version'])
  def test_no_placeholder_receipts(self):
   with self.assertRaises(ValueError):module.merge([])
   with self.assertRaises(ValueError):module.merge([{'schema':1,'repository':'RFStateSide/RayNmeaSimulator-Archive','version':module.version(),'downloads':{}}])

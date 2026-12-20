@@ -28,7 +28,7 @@ SetupLogging=yes
 CloseApplications=yes
 CloseApplicationsFilter=RayNmeaSimulator.exe
 RestartApplications=no
-VersionInfoVersion={#AppVersion}
+VersionInfoVersion={#NumericVersion}
 VersionInfoCompany=RF StateSide LLC
 VersionInfoDescription=RayNmeaSimulator
 [Tasks]

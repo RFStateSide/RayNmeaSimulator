@@ -62,10 +62,11 @@ class WorkflowTests(unittest.TestCase):
         self.complete(deploy.Attempt(self.build))
         config = {'CMAKE_HOME_DIRECTORY': str(ROOT), 'CMAKE_BUILD_TYPE': 'Release',
                   'CMAKE_GENERATOR': 'Ninja', 'Qt6_DIR': str(self.build / 'qt/lib/cmake/Qt6'),
-                  'DEPS_ROOT': str(self.build / 'qualified-deps')}
+                  'RAYNMEA_RELEASE_LABEL': '', 'DEPS_ROOT': str(self.build / 'qualified-deps')}
         def fail(args, log):
             self.assertFalse((self.build / 'deploy/installer').exists())
             self.assertIn('-DRAYNMEA_DEPLOYMENT=ON', args)
+            self.assertIn('-DRAYNMEA_RELEASE_LABEL:STRING=', args)
             self.assertIn('-DBUILD_TESTING=OFF', args)
             self.assertIn('-DDEPS_ROOT=' + config['DEPS_ROOT'], args)
             self.assertIn(self.build / 'deployment/build', args)
@@ -148,6 +149,13 @@ class WorkflowTests(unittest.TestCase):
         self.assertTrue((selected / packaged.name).is_file())
         self.assertTrue((selected / (packaged.name + '.contents.json')).is_file())
         self.assertFalse((selected / installer.name).exists())
+
+    def test_candidate_installer_version(self):
+        text = deploy.package.inno_configuration('0.1.2-RC1', self.build / 'stage', self.build / 'installer')
+        self.assertIn('#define AppVersion "0.1.2-RC1"', text)
+        self.assertIn('#define NumericVersion "0.1.2"', text)
+        self.assertIn('VersionInfoVersion={#NumericVersion}', text)
+        self.assertIn('RayNmeaSimulator-{#AppVersion}-Windows-x64-Setup', text)
 
     def test_generated_inno_retains_installer_policy(self):
         text = deploy.package.inno_configuration('0.1.0', self.build / 'stage with spaces', self.build / 'installer')

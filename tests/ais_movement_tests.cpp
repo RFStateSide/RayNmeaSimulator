@@ -68,7 +68,7 @@ struct Workspace {
  PgnTableModel *model=table->getPgnTableModel();
  GeneratorVesselMovement *movement=nullptr;
  Workspace(SocketCanBackend *backend=nullptr):window(nullptr,nullptr,nullptr,backend){
-  if(!controller->loadLayoutFromJson("tests/fixtures/defaultLayout.json"))qFatal("Fixture Layout load failed");
+  if(!controller->loadLayoutFromJson(qEnvironmentVariable("RAYNMEA_TEST_DEFAULT", ":/defaults/defaultLayout.json")))qFatal("Fixture Layout load failed");
   movement=window.findChild<GeneratorVesselMovement*>();if(!movement)qFatal("Missing movement fixture");
   for(auto *engine:window.findChildren<GeneratorEngine*>())engine->setEngineProfile("MerCruiser 7.4 MPI");
   for(auto *timer:window.findChildren<QTimer*>())timer->stop();
