@@ -328,14 +328,24 @@ private slots:
             QCoreApplication::sendPostedEvents(nullptr,QEvent::MetaCall);
             QCOMPARE(model->getPgnParams(id)[0][1],QString("42.5001234"));
             QCOMPARE(widget->Latitude(),42.5001234);
-            // A real widget edit is synchronous; a later receive stays authoritative.
+            // Typing changes only the draft. Return commits once before the next receive.
             auto prefs=widget->UserPrefs();prefs.latLongUnitIndex=0;widget->setUserPrefs(prefs);
             auto *editor=widget->findChild<QLineEdit*>("lineEditLatitude");QVERIFY(editor);
-            editor->setText("41.0");
-            emit editor->textEdited("41.0");
+            widget->ensurePolished();
+            editor->selectAll();
+            QTest::keyClicks(editor,"41.0");
+            QCOMPARE(editor->text(),QString("41.0"));
+            QVERIFY(editor->hasAcceptableInput());
+            QCOMPARE(edits.count(),0);
+            QCOMPARE(widget->Latitude(),42.5001234);
+            QCOMPARE(model->getPgnParams(id)[0][1],QString("42.5001234"));
+            QTest::keyClick(editor,Qt::Key_Return);
+            QCOMPARE(edits.count(),1);
+            QCOMPARE(widget->Latitude(),41.0);
             QTRY_COMPARE(model->getPgnParams(id)[0][1].toDouble(),41.0);
             controller->updateRcvdPgn(id,{"Latitude","42.5002"});
             QCoreApplication::sendPostedEvents(nullptr,QEvent::MetaCall);
+            QCOMPARE(widget->Latitude(),42.5002);
             QCOMPARE(model->getPgnParams(id)[0][1],QString("42.5002"));
             QCOMPARE(edits.count(),1);
             model->SetMode(Sender);model->setCurrentPgn(id);

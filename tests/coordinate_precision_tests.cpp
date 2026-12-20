@@ -176,11 +176,25 @@ private slots:
     void n2kManualWire_data(){QTest::addColumn<QString>("pgn");QTest::newRow("rapid-1e-7")<<QString("129025");QTest::newRow("gnss-1e-16")<<QString("129029");}
     void n2kManualWire(){
         QFETCH(QString,pgn);Workspace w;auto *p=w.add(pgn,"Navigation");QVERIFY(p);const QString lat="43.12345678912345",lon="-70.98765432198765";QVERIFY(edit(w,p,"Latitude",lat));QVERIFY(edit(w,p,"Longitude",lon));
-        auto *port=new MemoryPort;Nmea2000Handler handler(nullptr,port);handler.SetInterfaceType("Actisense");QVERIFY(handler.InitializeActisense("MEMORY",QSerialPort::Baud115200,"0x93"));QVERIFY(handler.sendPgn(pgn.toInt(),outbound(w,p)));
+        auto *port=new MemoryPort;
+        Nmea2000Handler handler(nullptr,port);
+        handler.SetInterfaceType("Actisense");
+        handler.setMode(Sender);
+        QVERIFY(handler.InitializeActisense("MEMORY",QSerialPort::Baud115200,"0x93"));
+        QVERIFY(port->isOpen());
+        QVERIFY(port->output.isEmpty());
+        const bool sent=handler.sendPgn(pgn.toInt(),outbound(w,p));
+#ifdef QT_NO_DEBUG
+        // Release must reject both coordinate PGNs even with an open port in Sender mode.
+        QVERIFY(!sent);
+        QVERIFY(port->output.isEmpty());
+#else
+        QVERIFY(sent);
         ActisenseCodec::Parser parser;ActisenseCodec::Message frame;bool parsed=false;for(auto c:port->output)if(parser.feed(quint8(c),frame))parsed=true;QVERIFY(parsed);QCOMPARE(frame.pgn,pgn.toUInt());
         tN2kMsg wire;wire.SetPGN(frame.pgn);wire.DataLen=frame.length;std::copy_n(frame.data.begin(),frame.length,wire.Data);int offset=pgn=="129025"?0:7;
         const double resolution=pgn=="129025"?1e-7:1e-16;const double decodedLat=pgn=="129025"?wire.Get4ByteDouble(resolution,offset):wire.Get8ByteDouble(resolution,offset);const double decodedLon=pgn=="129025"?wire.Get4ByteDouble(resolution,offset):wire.Get8ByteDouble(resolution,offset);
         const double tolerance=pgn=="129025"?1.01e-7:2e-14;QVERIFY(qAbs(decodedLat-lat.toDouble())<=tolerance);QVERIFY(qAbs(decodedLon-lon.toDouble())<=tolerance);QVERIFY(qAbs(decodedLat-43.123457)>1e-7);QVERIFY(qAbs(decodedLon-(-70.987654))>1e-7);
+#endif
         QCOMPARE(canonical(w,p,"Latitude"),lat);QCOMPARE(canonical(w,p,"Longitude"),lon);QVERIFY(w.c->layoutWidgets("Generate").isEmpty());
     }
     void serialManualWire(){
