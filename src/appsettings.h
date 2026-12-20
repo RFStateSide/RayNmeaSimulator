@@ -33,6 +33,13 @@
 #include <cstdlib>
 
 namespace TestProfile {
+// Windows directory junctions redirect writes but are not symbolic links in Qt.
+inline bool redirected(const QString &path)
+{
+    const QFileInfo info(path);
+    return info.isSymLink() || info.isJunction();
+}
+
 // Shared by settings and layout paths. An invalid test profile must never select
 // the production home or native settings store.
 inline QString root()
@@ -42,7 +49,7 @@ inline QString root()
     if (!QDir::isAbsolutePath(path) || path == QDir::rootPath()
         || QFileInfo(path).absoluteFilePath() == QFileInfo(QDir::homePath()).absoluteFilePath()) fail();
     for (QString part = path;; part = QFileInfo(part).absolutePath()) {
-        if (QFileInfo(part).isSymLink()) fail();
+        if (redirected(part)) fail();
         const QString parent = QFileInfo(part).absolutePath();
         if (parent == part) break;
     }
@@ -55,12 +62,11 @@ inline QString root()
 inline QString settingsFile()
 {
     const QString directory = root() + "/settings/RFStateSide";
-    if (QFileInfo(QFileInfo(directory).absolutePath()).isSymLink()
-        || QFileInfo(directory).isSymLink() || !QDir().mkpath(directory)) {
+    if (redirected(QFileInfo(directory).absolutePath()) || redirected(directory) || !QDir().mkpath(directory)) {
         qCritical("Unavailable isolated settings directory"); std::exit(EXIT_FAILURE);
     }
     const QString file = directory + "/RayNmeaSimulator.ini";
-    if (QFileInfo(file).isSymLink() || (QFileInfo::exists(file) && !QFileInfo(file).isFile())) {
+    if (redirected(file) || (QFileInfo::exists(file) && !QFileInfo(file).isFile())) {
         qCritical("Invalid isolated settings file"); std::exit(EXIT_FAILURE);
     }
     QFile probe(file);

@@ -6,6 +6,8 @@ import subprocess
 import sys
 import tempfile
 
+from deployment_links import directory_link, junction
+
 probe = sys.argv[1]
 with tempfile.TemporaryDirectory(prefix='raynmea-deployment-profile-') as temporary:
     root = Path(temporary).resolve()
@@ -24,13 +26,33 @@ with tempfile.TemporaryDirectory(prefix='raynmea-deployment-profile-') as tempor
                  ['--no-nmea', '--isolated-profile', 'relative'], ['--no-nmea', '--isolated-profile', Path.home()]]:
         run(args, success=False)
     assert not missing.exists()
-    (root / 'link').symlink_to(a, target_is_directory=True)
-    run(['--no-nmea', '--isolated-profile', root / 'link'], success=False)
-    outside = root / 'preserved.ini'
+    target = root / 'outside'
+    target.mkdir()
+    directory_link(root / 'link', target)
+    run(['--no-nmea', '--isolated-profile', root / 'link', '--write'], success=False)
+    run(['--no-nmea', '--isolated-profile', root / 'link/nested', '--write'], success=False)
+    assert not list(target.iterdir())
+    outside = target / 'RayNmeaSimulator.ini'
     outside.write_text('preserve this fixture')
+    if sys.platform == 'win32':
+        # Exercise both settings ancestors even on hosts that permit symlinks.
+        for index, part in enumerate(('settings', 'settings/RFStateSide')):
+            profile = root / f'junction-{index}'
+            link = profile / part
+            link.parent.mkdir(parents=True)
+            junction(link, target)
+            run(['--no-nmea', '--isolated-profile', profile, '--write'], success=False)
+            assert list(target.iterdir()) == [outside]
+            assert outside.read_text() == 'preserve this fixture'
     redirected = root / 'redirected/settings/RFStateSide/RayNmeaSimulator.ini'
     redirected.parent.mkdir(parents=True)
-    redirected.symlink_to(outside)
+    try:
+        redirected.symlink_to(outside)
+    except OSError as error:
+        if sys.platform != 'win32' or error.winerror != 1314:
+            raise
+        print('File symlink unavailable (WinError 1314). Checking a junction at the INI path.')
+        junction(redirected, target)
     run(['--no-nmea', '--isolated-profile', root / 'redirected', '--write'], success=False)
     assert outside.read_text() == 'preserve this fixture'
 print('PASS persistence, cross-profile isolation, disabled fallback, fail-closed paths and credential exclusion')

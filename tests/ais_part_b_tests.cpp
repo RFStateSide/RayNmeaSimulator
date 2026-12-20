@@ -132,6 +132,18 @@ private slots:
         for(const QString theme:{"Dark","Light"})for(int points:{9,12,16}) {
             AppSettings s(APP_COMPANY,APP_NAME);s.setValue("Preference/StyleSheetName",theme);s.sync();w.window.HotReloadSettings();
             QFont font=w.window.font();font.setPointSize(points);a->setFont(font);b->setFont(font);QTest::qWait(40);
+            // A narrow viewport can leave both spans at different text-driven
+            // minima. Check that neither clips, then give the grid room to stretch.
+            QVERIFY(a->width()>=a->minimumSizeHint().width());
+            QVERIFY(b->width()>=b->minimumSizeHint().width());
+            auto *left=a->parentWidget();
+            auto *right=b->parentWidget();
+            QCOMPARE(left->parentWidget(),right->parentWidget());
+            QVERIFY(!left->geometry().intersects(right->geometry()));
+            const int spanWidth=qMax(left->minimumSizeHint().width(),right->minimumSizeHint().width());
+            auto *content=left->parentWidget();
+            content->setMinimumWidth(2*spanWidth+100);
+            QTRY_VERIFY(left->width()>spanWidth && right->width()>spanWidth);
             QVERIFY2(qAbs(a->width()-b->width())<=1,qPrintable(QString("%1 %2 pt: %3 vs %4").arg(theme).arg(points).arg(a->width()).arg(b->width())));
             for(auto *widget:{static_cast<QWidget *>(a),static_cast<QWidget *>(b)})for(auto *label:widget->findChildren<QLabel *>())
                 if(!label->wordWrap() && !label->text().isEmpty())QVERIFY(label->width()>=label->fontMetrics().horizontalAdvance(label->text()));

@@ -47,7 +47,7 @@ private slots:
                           "applicationlog.cpp","applicationlog.h","logviewer.cpp","logviewer.h"};
   const auto source=QFileInfo(QFINDTESTDATA("../src/aboutdialog.cpp")).absolutePath();
   for(const auto &name:names){
-   QFile file(source+"/"+name);QVERIFY2(file.open(QIODevice::ReadOnly),qPrintable(name));
+   QFile file(source+"/"+name);QVERIFY2(file.open(QIODevice::ReadOnly | QIODevice::Text),qPrintable(name));
    const auto text=file.readAll();
    QVERIFY(text.startsWith("/*\n * RayNmeaSimulator - NMEA2000/NMEA0183 Marine Simulator"));
    QCOMPARE(text.count("This file is part of " "RayNmeaSimulator."),1);

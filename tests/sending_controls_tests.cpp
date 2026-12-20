@@ -25,6 +25,7 @@
 #include <QtTest>
 #include <QAction>
 #include <QLabel>
+#include <QLayout>
 #include <QMenu>
 #include <QMessageBox>
 #include <QProcess>
@@ -202,7 +203,13 @@ private slots:
         AppSettings settings(APP_COMPANY, APP_NAME);
         settings.setValue("Preference/StyleSheetName", theme); settings.sync();
         auto* port = new SendingMemoryPort; MainWindow window(nullptr, nullptr, port, &backend);
-        QFont font = window.font(); font.setPointSize(points); window.setFont(font);
+        QFont font = window.font();
+#ifdef Q_OS_WIN
+        // Offscreen Qt can resolve generic Sans Serif to an installed CAD symbol
+        // font. Exercise the Windows UI typeface at the requested point size.
+        font.setFamily("Segoe UI");
+#endif
+        font.setPointSize(points); window.setFont(font);
         qApp->setPalette(Themes::palette(theme)); window.setStyleSheet(Themes::styleSheet(theme));
         auto* toolbar = window.findChild<QToolBar*>("toolBarSending");
         auto* label = window.findChild<QLabel*>("sendingStatus");
@@ -211,7 +218,13 @@ private slots:
         window.resize(1100, 700); window.show(); QTest::qWait(30);
         const int height = toolbar->height();
         QVERIFY(!label->wordWrap()); QVERIFY(!label->hasHeightForWidth());
-        QVERIFY(height <= window.fontMetrics().height() + 18);
+        // The style adds font-dependent padding to text-and-icon buttons.
+        // Bound the bar to one row plus the toolbar layout's vertical margins.
+        const int rowHeight=qMax(label->sizeHint().height(),
+                                 qMax(toolbar->widgetForAction(start(window))->sizeHint().height(),
+                                      toolbar->widgetForAction(stop(window))->sizeHint().height()));
+        const auto margins=toolbar->layout()->contentsMargins();
+        QVERIFY(height <= rowHeight + margins.top() + margins.bottom());
         QVERIFY(label->text().contains("Stopped"));
         capture(window, "compact-" + theme + QString::number(points) + "-stopped");
         start(window)->trigger(); QTest::qWait(20);

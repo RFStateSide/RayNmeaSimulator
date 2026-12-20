@@ -10,6 +10,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from deployment_links import directory_link
+
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('deploy', ROOT / 'deployment/deploy.py')
 deploy = importlib.util.module_from_spec(spec)
@@ -85,7 +87,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_symlink_output_rejected(self):
         outside = self.build / 'elsewhere'; outside.mkdir()
-        (self.build / 'deploy').symlink_to(outside, target_is_directory=True)
+        directory_link(self.build / 'deploy', outside)
         with self.assertRaisesRegex(RuntimeError, 'Redirected'):
             deploy.Attempt(self.build)
         self.assertEqual(list(outside.iterdir()), [])
