@@ -128,7 +128,7 @@ private slots:
  }
  void manifestCurrentOlderAndLatestReleaseMismatch(){
   for(const QString v:QStringList{QStringLiteral(APP_BASE_VERSION),"0.0.9"}){
-   Network n;auto r=release(v);auto m=manifest(r);
+   Network n;auto r=release(v);auto m=manifest(r,UpdateHost::current().platformKey());
    n.responses<<Response{200,json(m),{},false}<<Response{200,json(r),{},false};
    UpdateChecker c(nullptr,&n);QSignalSpy spy(&c,&UpdateChecker::completed);
    c.check();QTRY_COMPARE(spy.size(),1);
