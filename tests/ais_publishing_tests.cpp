@@ -182,7 +182,13 @@ private slots:
   w.movement->setTransmissionGear(N2kTG_Forward);w.movement->setTransmissionGearStbd(N2kTG_Forward);
   w.movement->setThrottlePosition(50);w.movement->setThrottlePositionStbd(50);
   const auto old=p->Latitude();QVERIFY(QMetaObject::invokeMethod(w.movement->findChild<MoveVesselSimulator*>(),"updateVesselPosition"));QVERIFY(p->Latitude()!=old);
-  SenderLifecycleTests::at(*worker,3000);QTRY_COMPARE(latest("navigation.position").toObject()["latitude"].toDouble(),p->Latitude());
+  // The simulator's 500 ms timer can advance the model while Qt delivers the
+  // Signal K delta. Compare the new publication with the sample at this tick.
+  const double scheduledLatitude=p->Latitude();
+  const auto beforeManual=server.deltas.size();
+  SenderLifecycleTests::at(*worker,3000);
+  QTRY_COMPARE(server.deltas.size(),beforeManual+1);
+  QCOMPARE(latest("navigation.position").toObject()["latitude"].toDouble(),scheduledLatitude);
   w.manual()->click();QTemporaryDir routeDir(QDir::currentPath()+"/build/m229f/route-XXXXXX");QVERIFY(routeDir.isValid());QFile route(routeDir.filePath("route.gpx"));QVERIFY(route.open(QIODevice::WriteOnly));route.write("<gpx><rte><rtept lat='44' lon='-70'/><rtept lat='44.1' lon='-70'/></rte></gpx>");route.close();w.movement->findChild<QLineEdit*>("lineEditFilePath")->setText(route.fileName());
   auto *ap=w.movement->findChild<AutoPilotSimulator*>();qint64 clock=0;ap->elapsedNow=[&]{return clock;};auto *apEnabled=w.movement->findChild<QCheckBox*>("checkBoxAutoPilotEnabled");apEnabled->click();QVERIFY(ap->isRunning());QCoreApplication::processEvents();ap->setSpeed(10);
   qint64 tick=4000;for(int factor:{1,2,10}){w.movement->findChild<QSpinBox*>("spinBoxMultSpeedByX")->setValue(factor);clock+=1000;ap->calculateNextCoordinate();QCoreApplication::processEvents();SenderLifecycleTests::at(*worker,tick);tick+=1000;QTRY_COMPARE(latest("navigation.speedOverGround").toDouble(),factor*10.);near(latest("navigation.position").toObject()["latitude"].toDouble(),p->Latitude());near(ap->getSpeed(),10.);}
