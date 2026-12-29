@@ -6,6 +6,10 @@
 #include <QComboBox>
 #include <QSpinBox>
 #include <QScopeGuard>
+#include <QMessageBox>
+#include "enginerapid127488.h"
+#include "generatorvesselmovement.h"
+#include "maincontroller.h"
 #include "applicationlog.h"
 #include "appsettings.h"
 #include "dialogsetup.h"
@@ -15,6 +19,7 @@
 class MemoryYdnuPort final : public YdnuPort {
 public:
     QByteArray input, output;
+    QList<QByteArray> writes;
     bool ngt = false;
     bool isActisense(const QString &) const override { return ngt; }
     bool dtr = false, rejectDtr = false, shortWrite = false;
@@ -33,6 +38,7 @@ protected:
     qint64 writeData(const char *data, qint64 size) override {
         if (!dtr) return -1;
         if (shortWrite) --size;
+        writes.append(QByteArray(data, size));
         output.append(data, size);
         return size;
     }
@@ -43,6 +49,14 @@ class YdnuTests : public QObject {
     const QByteArray activation = QByteArray::fromHex("1002a103110200491003");
     const QByteArray position = QByteArray::fromHex("100293130601f801ff96040302010840420f0080841e00001003");
     QTemporaryDir profile;
+    void configureMemoryPort() {
+        AppSettings s(APP_COMPANY, APP_NAME);
+        s.clear();
+        s.setValue("Nmea2000/Nmea2000Enabled", true);
+        s.setValue("Nmea2000/InterfaceType", TransportCapabilities::ydnu);
+        s.setValue("Nmea2000/YdnuPort", "memory");
+        s.setValue("Vessel/NumEngines", 2);
+    }
 private slots:
     void initTestCase() {
         QVERIFY(profile.isValid());
@@ -162,6 +176,98 @@ private slots:
         port->shortWrite = true;
         QVERIFY(!send(0, 1645));
         QVERIFY(!port->isOpen());
+    }
+    void simultaneousManualEngines_data() {
+        QTest::addColumn<bool>("reverse");
+        QTest::newRow("port-first") << false;
+        QTest::newRow("starboard-first") << true;
+    }
+    void simultaneousManualEngines() {
+        QFETCH(bool, reverse);
+        configureMemoryPort();
+        auto *port = new MemoryYdnuPort;
+        MainWindow w(nullptr, nullptr, nullptr, nullptr, {}, port);
+        w.show();
+        auto *controller = w.findChild<MainController*>();
+        auto *sender = w.findChild<NmeaSenderWorker*>();
+        auto *start = w.findChild<QAction*>("actionStart_Sending");
+        QVERIFY(controller && sender && start);
+        QTest::failOnWarning(QRegularExpression("GeneratorEngine widget is null.*"));
+        for (int i = 0; i < 2; ++i) {
+            QTimer::singleShot(0, &w, [number = reverse ? 2-i : i+1] {
+                auto *dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                QVERIFY(dialog);
+                auto *spin = dialog->findChild<QSpinBox*>();
+                QVERIFY(spin);
+                spin->setValue(number);
+                dialog->accept();
+                QTimer::singleShot(0, qApp, [] {
+                    auto *message = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+                    QVERIFY(message);
+                    message->done(QMessageBox::No);
+                });
+            });
+            controller->addWidgetAsComboboxTextChanged("127488", "Engine Rapid", "Propulsion");
+        }
+        const auto engines = w.findChildren<EngineRapid127488*>();
+        QCOMPARE(engines.size(), 2);
+        for (auto *engine : engines) engine->setEngineSpeed(engine->EngineInstance() ? 2219 : 1645);
+        const auto first = QByteArray::fromHex("1002940e0200f201ff0800b419000000ffff971003");
+        const auto second = QByteArray::fromHex("1002940e0200f201ff0801ac22000000ffff951003");
+        const QByteArray pair = reverse ? second + first : first + second;
+        QCOMPARE(port->output, activation);
+        start->trigger();
+        QVERIFY(sender->isSending());
+        QVERIFY(!controller->setTransmissionInterval(engines.first()->Id(), 500));
+        QTRY_VERIFY(port->output.size() >= activation.size() + 3 * pair.size());
+        QTest::keyClick(&w, Qt::Key_F12);
+        QVERIFY(!sender->isSending());
+        const auto frames = port->output.mid(activation.size());
+        QCOMPARE(frames, pair.repeated(frames.size() / pair.size()));
+    }
+    void movingDefaultTransmission() {
+        configureMemoryPort();
+        auto *port = new MemoryYdnuPort;
+        MainWindow w(nullptr, nullptr, nullptr, nullptr, {}, port);
+        auto *controller = w.findChild<MainController*>();
+        QVERIFY(controller && controller->loadLayoutFromJson(":/defaults/defaultLayout.json"));
+        auto *movement = w.findChild<GeneratorVesselMovement*>();
+        QVERIFY(movement);
+        movement->setLatitude(58.77959);
+        movement->setLongitude(10.);
+        auto *manual = movement->findChild<QCheckBox*>("checkBoxManualMovementEnabled");
+        QVERIFY(manual);
+        manual->click();
+        QVERIFY(manual->isChecked());
+        movement->setTransmissionGear(N2kTG_Forward);
+        movement->setThrottlePosition(40);
+        auto *start = w.findChild<QAction*>("actionStart_Sending");
+        QVERIFY(start && start->isEnabled());
+        start->trigger();
+        QTRY_VERIFY(movement->Latitude() != 58.77959);
+        QTRY_VERIFY(port->output.count(QByteArray::fromHex("1002940e0200f201ff08")) >= 6);
+        QTest::keyClick(&w, Qt::Key_F12);
+        QVERIFY(!start->isChecked());
+        QSet<QByteArray> positions;
+        QSet<int> instances;
+        for (const auto &frame : port->writes) {
+            if (frame == activation) continue;
+            QVERIFY(frame.startsWith(QByteArray::fromHex("1002")));
+            QVERIFY(frame.endsWith(QByteArray::fromHex("1003")));
+            auto body = frame.mid(2, frame.size() - 4);
+            body.replace(QByteArray::fromHex("1010"), QByteArray::fromHex("10"));
+            quint8 checksum = 0;
+            for (char b : body) checksum += quint8(b);
+            QCOMPARE(checksum, 0);
+            QVERIFY(body.size() >= 9);
+            QCOMPARE(quint8(body[0]), 0x94);
+            QCOMPARE(body.size(), quint8(body[7]) + 9);
+            const int pgn = quint8(body[3]) | (quint8(body[4]) << 8) | (quint8(body[5]) << 16);
+            if (pgn == 129025) positions.insert(body.mid(8, 8));
+            if (pgn == 127488) instances.insert(quint8(body.at(8)));
+        }
+        QVERIFY(positions.size() > 1);
+        QCOMPARE(instances, QSet<int>({0, 1}));
     }
     void initializationAndLimits() {
         auto *port = new MemoryYdnuPort;

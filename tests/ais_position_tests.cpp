@@ -173,15 +173,15 @@ private slots:
   clickUnit(speedUnits,0);QCOMPARE(p.UserPrefs().speedUnitIndex,0u);QCOMPARE(speedUnits->text(),QString("m/s"));QCOMPARE(p.SOG(),3.123456789);
   QCOMPARE(p.findChild<QLabel*>("labelUnitCOG")->text(),QString::fromUtf8("°T"));QCOMPARE(p.findChild<QLabel*>("labelUnitHeading")->text(),QString::fromUtf8("°T"));QCOMPARE(p.COG(),1.23456789);QCOMPARE(p.Heading(),2.34567891);
   // Pending coordinate input keeps the original format when another preference refresh arrives.
-  clickUnit(latUnits,2);p.activateWindow();QApplication::setActiveWindow(&p);latitude->setFocus();QTRY_VERIFY(latitude->hasFocus());latitude->setText(QString::fromUtf8("43° 15.123456' N"));latitude->setModified(true);QVERIFY(QMetaObject::invokeMethod(latitude,"textEdited",Q_ARG(QString,latitude->text())));
+  clickUnit(latUnits,2);p.activateWindow();latitude->setFocus();QTRY_VERIFY(latitude->hasFocus());latitude->setText(QString::fromUtf8("43° 15.123456' N"));latitude->setModified(true);QVERIFY(QMetaObject::invokeMethod(latitude,"textEdited",Q_ARG(QString,latitude->text())));
   prefs=p.UserPrefs();prefs.latLongUnitIndex=0;p.setUserPrefs(prefs);QCOMPARE(latUnits->text(),QString::fromUtf8("DD°MM.MMM’"));
   QVERIFY(QMetaObject::invokeMethod(latitude,"editingFinished"));QVERIFY(qAbs(p.Latitude()-(43.+15.123456/60.))<1e-10);
   clickUnit(latUnits,1);latitude->setText(QString::fromUtf8("44° 12' 30.123456\" N"));latitude->setModified(true);QVERIFY(QMetaObject::invokeMethod(latitude,"textEdited",Q_ARG(QString,latitude->text())));QVERIFY(QMetaObject::invokeMethod(latitude,"editingFinished"));QVERIFY(qAbs(p.Latitude()-(44.+12./60.+30.123456/3600.))<1e-10);
   clickUnit(latUnits,0);
   latitude->setText("91");latitude->setModified(true);const double good=p.Latitude();QVERIFY(QMetaObject::invokeMethod(latitude,"editingFinished"));QCOMPARE(p.Latitude(),good);
-  b.show();b.activateWindow();QApplication::setActiveWindow(&b);QVERIFY(QTest::qWaitForWindowExposed(&b));auto *lengthUnits=b.findChild<ClickableLabel*>("labelUnitLength");QVERIFY(lengthUnits);clickUnit(lengthUnits,1);QCOMPARE(b.UserPrefs().distanceUnitIndex,1u);QCOMPARE(lengthUnits->text(),QString("ft"));QCOMPARE(b.Length(),35.*0.3048);
+  b.show();b.activateWindow();QVERIFY(QTest::qWaitForWindowExposed(&b));auto *lengthUnits=b.findChild<ClickableLabel*>("labelUnitLength");QVERIFY(lengthUnits);clickUnit(lengthUnits,1);QCOMPARE(b.UserPrefs().distanceUnitIndex,1u);QCOMPARE(lengthUnits->text(),QString("ft"));QCOMPARE(b.Length(),35.*0.3048);
   QCOMPARE(b.findChild<QLabel*>("labelLength")->text(),QString("Length"));
-  b.activateWindow();QApplication::setActiveWindow(&b);
+  b.activateWindow();
   auto *length=b.findChild<QLineEdit*>("Length");QVERIFY(length);length->setFocus();QTRY_VERIFY(length->hasFocus());length->selectAll();QTest::keyClicks(length,"40");auto distance=b.UserPrefs();distance.distanceUnitIndex=0;b.setUserPrefs(distance);QCOMPARE(lengthUnits->text(),QString("ft"));QVERIFY(QMetaObject::invokeMethod(length,"editingFinished"));QCOMPARE(b.Length(),40.*0.3048);QCOMPARE(lengthUnits->text(),QString("m"));
   const auto dir=qEnvironmentVariable("M229D_EVIDENCE");
   for(int points:{9,12,15}){auto font=p.font();font.setPointSize(points);p.setFont(font);p.adjustSize();QTest::qWait(10);for(auto *units:p.findChildren<QLabel*>())if(units->isVisible()&&units->objectName().startsWith("labelUnit"))QVERIFY(units->width()>=units->fontMetrics().horizontalAdvance(units->text()));}

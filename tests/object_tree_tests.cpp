@@ -27,6 +27,8 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QMessageBox>
+#include <QMenu>
+#include "enginerapid127488.h"
 #include <QAbstractButton>
 #include <QScrollArea>
 #include <QLineEdit>
@@ -99,6 +101,50 @@ private slots:
     void init() {
         AppSettings settings(APP_COMPANY, APP_NAME); settings.clear();
         settings.setValue("Nmea2000/InterfaceType", "None"); settings.setValue("Preference/StyleSheetName", "Dark");
+    }
+    void transmissionInterval() {
+        Workspace w; w.load();
+        auto engines = w.window.findChildren<EngineRapid127488*>();
+        QCOMPARE(engines.size(), 2);
+        auto *first = engines.first();
+        auto *second = engines.last();
+        const int id = first->Id();
+        const auto otherInterval = w.values->findPgn(second->Id())->sendInterval;
+        const auto row = w.model->indexFor(first, "@Interval");
+        QVERIFY(row.isValid());
+        w.view->expand(row.parent());
+        w.view->setCurrentIndex(row);
+        QTest::keyClick(w.view, Qt::Key_Return);
+        auto *menu = w.view->findChild<QMenu*>("transmissionIntervalMenu");
+        QVERIFY(menu && menu->isVisible());
+        QAction *choice = nullptr;
+        for (auto *action : menu->actions())
+            if (action->data().toInt() == 1000) choice = action;
+        QVERIFY(choice);
+        choice->trigger();
+        menu->close();
+        QCOMPARE(w.value(first, "@Interval"), QString("1000 ms"));
+        QCOMPARE(w.values->findPgn(second->Id())->sendInterval, otherInterval);
+        QVERIFY(w.controller->layoutNeedsSave());
+        QVERIFY(!w.controller->setTransmissionInterval(id, 0));
+        QVERIFY(!w.controller->setTransmissionInterval(id, 251));
+        QVERIFY(!w.controller->setTransmissionInterval(-1, 500));
+        auto *generator = w.first("GeneratorEngine");
+        QVERIFY(generator);
+        QVERIFY(!w.controller->setTransmissionInterval(generator->property("Id").toInt(), 500));
+        w.controller->setMode(Viewer);
+        QVERIFY(!w.controller->setTransmissionInterval(id, 500));
+        w.controller->setMode(Sender);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto path = dir.filePath("interval.json");
+        QVERIFY(w.controller->saveLayoutToJson(path));
+        QVERIFY(!w.controller->layoutNeedsSave());
+        QVERIFY(w.controller->setTransmissionInterval(id, 1000));
+        QVERIFY(!w.controller->layoutNeedsSave());
+        QVERIFY(w.controller->setTransmissionInterval(id, 2000));
+        QVERIFY(w.controller->loadLayoutFromJson(path, [](const QString&){return true;}));
+        QCOMPARE(w.values->findPgn(id)->sendInterval, 1000.);
     }
     void hierarchyAndReadOnly() {
         Workspace w; w.load();

@@ -29,6 +29,7 @@
 #include <QUrlQuery>
 #include <QTimer>
 #include <QtMath>
+#include <QTimeZone>
 OpenWeatherMap::OpenWeatherMap(QObject *p, QUrl url, QNetworkAccessManager *manager)
     : QObject(p), networkManager(manager ? manager : new QNetworkAccessManager(this)), endpoint(url) {
     qRegisterMetaType<WeatherObservation>();
@@ -93,7 +94,7 @@ bool OpenWeatherMap::parse(const QByteArray &bytes, WeatherObservation &o, QStri
     const auto dt = root["dt"];
     if (dt.isDouble() && std::isfinite(dt.toDouble()) && dt.toDouble() > 0 && dt.toDouble() < 4102444800. &&
         std::floor(dt.toDouble()) == dt.toDouble())
-        o.observed = QDateTime::fromSecsSinceEpoch(qint64(dt.toDouble()), Qt::UTC);
+        o.observed = QDateTime::fromSecsSinceEpoch(qint64(dt.toDouble()), QTimeZone::UTC);
     if (root["weather"].isArray() && !root["weather"].toArray().isEmpty())
         o.description = root["weather"].toArray().first().toObject()["description"].toString();
     if (!o.any()) {

@@ -37,6 +37,7 @@
 #include <QStandardPaths>
 #include <cerrno>
 #ifdef Q_OS_LINUX
+#include "cannodeservice.h"
 #include "NMEA2000_SocketCAN.h"
 namespace {
 class LinuxBackend final : public SocketCanBackend, public tNMEA2000_SocketCAN {
@@ -56,8 +57,6 @@ public:
         ExtendTransmitMessages(NavigationStatistics::QualifiedPgns);
         ExtendReceiveMessages(NavigationStatistics::QualifiedPgns);
         SetMode(N2km_ListenAndNode,43);
-        // This API sets the default retained across staged Open initialization.
-        SetHeartbeatInterval(30000);
         SetMsgHandler([](const tN2kMsg &m){if(instance && instance->callback)instance->callback(m);});
     }
     bool CANGetFrame(unsigned long &id,unsigned char &length,unsigned char *data) override {
@@ -65,7 +64,7 @@ public:
         if(received)ApplicationLog::socketCanFrame(quint32(id),length,data);
         return received;
     }
-    void service() override { ParseMessages(); }
+    void service() override { serviceCanNode(*this); }
     bool ready() const override { return IsOpen(); }
     bool serviceReady() const override { return IsOpen() && !const_cast<LinuxBackend*>(this)->IsAddressClaimStarted(0) && GetN2kSource()<=251; }
     int sourceAddress() const override { return GetN2kSource(); }

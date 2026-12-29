@@ -26,6 +26,7 @@
 #include "ui_datetimezda.h"
 
 #include "n2khelper.h"
+#include <QTimeZone>
 
 DateTimeZDA::DateTimeZDA(int id, QString label, QWidget *parent)
     : PgnWidgetBase(id, label, parent)
@@ -250,7 +251,7 @@ QString DateTimeZDA::FormateDate(int day, int month, int year)
 std::tuple<int, int, int> DateTimeZDA::extractGPSDateFromTimeT(time_t timestamp)
 {
     // Convert time_t to QDateTime
-    QDateTime dateTime = QDateTime::fromSecsSinceEpoch(timestamp, Qt::UTC);
+    QDateTime dateTime = QDateTime::fromSecsSinceEpoch(timestamp, QTimeZone::UTC);
 
     // Extract Day, Month, and Year
     int GPSDay = dateTime.date().day();

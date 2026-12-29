@@ -484,8 +484,6 @@ void MainController::bindWidgetsBasedOnEngineInstanceToGenerator(int engineInsta
                                       QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
         if (reply == QMessageBox::Yes) {
             addGeneratorWidget("Engine / Outboard (PGN -127489)");
-        } else {
-            qWarning() << "GeneratorEngine widget is null for engine instance:" << engineInstance;
         }
     }
 
@@ -817,8 +815,6 @@ void MainController::bindGeneratorVesselMovementToGeneratorEngine(QWidget *widge
                                       QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
         if (reply == QMessageBox::Yes) {
             addGeneratorWidget("Engine / Outboard (PGN -127489)");
-        } else {
-            qWarning() << "GeneratorEngine widget is null for engine instance:" << engineInstance;
         }
     }
 
@@ -1526,6 +1522,34 @@ PgnAsCombobox MainController::createPgnAsCombobox(const QString &pgn)
     }
 
     return pgnAsCombobox;
+}
+
+const QList<int> &MainController::transmissionIntervals()
+{
+    static const QList<int> intervals{250, 500, 1000, 2000, 5000, 30000};
+    return intervals;
+}
+
+bool MainController::canEditTransmissionInterval(int id) const
+{
+    if (m_mode != Sender || m_restoringLayout || (nmeaSenderWorker && nmeaSenderWorker->isSending()))
+        return false;
+    const auto *row = pgnTableController->getPgnTableModel()->findPgn(id);
+    if (!row) return false;
+    // Match the sender's positive PGNs and three-letter NMEA 0183 sentences.
+    return row->pgn.toInt() > 0 || (row->pgn.size() == 3 && row->pgn.front().isLetter());
+}
+
+bool MainController::setTransmissionInterval(int id, int milliseconds)
+{
+    if (!canEditTransmissionInterval(id) || !transmissionIntervals().contains(milliseconds))
+        return false;
+    if (pgnTableController->getPgnTableModel()->findPgn(id)->sendInterval == milliseconds)
+        return true;
+    pgnTableController->setSendInterval(id, milliseconds);
+    noteLayoutStructureChange();
+    emit layoutIdentityChanged();
+    return true;
 }
 
 void MainController::setMode(Mode mode)

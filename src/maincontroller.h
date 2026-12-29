@@ -145,6 +145,9 @@ public:
     // Received PGN methods
     PgnAsCombobox createPgnAsCombobox(const QString &pgn);
     void setMode(Mode mode);
+    static const QList<int> &transmissionIntervals();
+    bool canEditTransmissionInterval(int id) const;
+    bool setTransmissionInterval(int id, int milliseconds);
     void setOpenWeatherMapApiKey(const QString &apiKey);
 
 public slots:

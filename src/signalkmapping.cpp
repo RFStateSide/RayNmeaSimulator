@@ -27,6 +27,7 @@
 #include <QDateTime>
 #include <QJsonObject>
 #include <cmath>
+#include <QTimeZone>
 
 namespace {
 bool available(double n) { return std::isfinite(n) && !N2kIsNA(n); }
@@ -69,7 +70,7 @@ QJsonArray SignalKPublisher::values(const tN2kMsg &N2kMsg)
     };
     auto date = [&](uint16_t days, double seconds) {
         if (days != N2kUInt16NA && available(seconds) && seconds >= 0 && seconds < 86400)
-            add("navigation.datetime", QDateTime::fromMSecsSinceEpoch(qint64(days)*86400000 + qRound64(seconds*1000), Qt::UTC).toString(Qt::ISODateWithMs));
+            add("navigation.datetime", QDateTime::fromMSecsSinceEpoch(qint64(days)*86400000 + qRound64(seconds*1000), QTimeZone::UTC).toString(Qt::ISODateWithMs));
     };
     switch (N2kMsg.PGN) {
     case 126992: {

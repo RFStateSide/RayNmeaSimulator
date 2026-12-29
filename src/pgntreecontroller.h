@@ -50,6 +50,7 @@ private slots:
     void flushValues();
     void onWidgetChanged();
     void navigate(const QModelIndex&);
+    void chooseInterval(const QModelIndex&);
 private:
     void scheduleStructure();
     void selectFromWidget(QWidget*);

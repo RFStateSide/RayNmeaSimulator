@@ -168,7 +168,7 @@ void NetworkCanSession::tick() {
     auto active = core;
     const auto g = generation;
     if (active)
-        active->ParseMessages();
+        active->service();
     if (g != generation)
         return;
     if (online && ready())

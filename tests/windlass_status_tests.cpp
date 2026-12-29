@@ -170,7 +170,7 @@ private slots:
         auto *second=w.add(128777);second->setWindlassIdentifier(7);second->setRodeCounterValue(99);QCOMPARE(op->RodeCounterValue(),N2kDoubleNA);QCOMPARE(second->RodeCounterValue(),99.);
     }
     void unitsPrecisionAndPendingEdit(){
-        Workspace w;auto *op=w.add(128777);op->setRodeCounterValue(10.668);op->setWindlassLineSpeed(12.345);w.select(op);w.window.activateWindow();QApplication::setActiveWindow(&w.window);
+        Workspace w;auto *op=w.add(128777);op->setRodeCounterValue(10.668);op->setWindlassLineSpeed(12.345);w.select(op);w.window.activateWindow();
         auto prefs=op->UserPrefs();auto *edit=op->findChild<QLineEdit*>("RodeCounterValue");
         const auto stamp=w.model->parameterUpdatedAt(op->Id(),"RodeCounterValue");
         for(int n=0;n<10;++n){prefs.distanceUnitIndex=n%3;op->setUserPrefs(prefs);QCOMPARE(op->RodeCounterValue(),10.668);QCOMPARE(op->WindlassLineSpeed(),12.345);QCOMPARE(w.model->parameterUpdatedAt(op->Id(),"RodeCounterValue"),stamp);}
@@ -197,14 +197,14 @@ private slots:
         QVERIFY(received);QVERIFY(!w.window.findChild<QAction*>("actionStart_Sending")->isChecked());
     }
     void lineSpeedDistanceUnitsAndPendingInput(){
-        Workspace w;auto *op=w.add(128777);op->setWindlassLineSpeed(3.048);w.select(op,"WindlassLineSpeed");w.window.activateWindow();QApplication::setActiveWindow(&w.window);
+        Workspace w;auto *op=w.add(128777);op->setWindlassLineSpeed(3.048);w.select(op,"WindlassLineSpeed");w.window.activateWindow();
         auto prefs=op->UserPrefs();prefs.distanceUnitIndex=2;op->setUserPrefs(prefs);auto *edit=op->findChild<QLineEdit*>("WindlassLineSpeed");auto *unit=op->findChild<ClickableLabel*>("labelUnitWindlassLineSpeed");
         QVERIFY(unit);QCOMPARE(unit->text(),QString("ft/min"));QCOMPARE(edit->text().toDouble(),10.);
         const auto updated=w.model->parameterUpdatedAt(op->Id(),"WindlassLineSpeed");
         for(int i=0;i<30;++i){prefs.distanceUnitIndex=i%3;op->setUserPrefs(prefs);QCOMPARE(op->WindlassLineSpeed(),3.048);QCOMPARE(w.model->parameterUpdatedAt(op->Id(),"WindlassLineSpeed"),updated);QCOMPARE(unit->text(),prefs.distanceUnitIndex==0?QString("m/min"):QString("ft/min"));}
         bool picked=false;QTimer::singleShot(0,[&]{auto *menu=qobject_cast<QMenu*>(QApplication::activePopupWidget());if(menu && menu->actions().size()==3){picked=true;QTest::mouseClick(menu,Qt::LeftButton,Qt::NoModifier,menu->actionGeometry(menu->actions()[0]).center());}});
         QTest::mouseClick(unit,Qt::LeftButton);QVERIFY(picked);QCOMPARE(op->UserPrefs().distanceUnitIndex,0u);QCOMPARE(unit->text(),QString("m/min"));QCOMPARE(op->WindlassLineSpeed(),3.048);
-        w.window.activateWindow();QApplication::setActiveWindow(&w.window);
+        w.window.activateWindow();
         edit->setFocus();QTRY_VERIFY(edit->hasFocus());edit->selectAll();QTest::keyClicks(edit,"1.23456789");prefs=op->UserPrefs();prefs.distanceUnitIndex=2;op->setUserPrefs(prefs);op->setSID(9);QCOMPARE(edit->text(),QString("1.23456789"));QCOMPARE(unit->text(),QString("m/min"));
         QVERIFY(QMetaObject::invokeMethod(edit,"editingFinished",Qt::DirectConnection));QCOMPARE(op->WindlassLineSpeed(),1.23456789);QCOMPARE(unit->text(),QString("ft/min"));
         edit->selectAll();QTest::keyClicks(edit,"20");QVERIFY(QMetaObject::invokeMethod(edit,"editingFinished",Qt::DirectConnection));QVERIFY(qAbs(op->WindlassLineSpeed()-6.096)<1e-12);

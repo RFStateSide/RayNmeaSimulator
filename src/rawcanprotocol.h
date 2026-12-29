@@ -27,7 +27,7 @@
 #include <QQueue>
 #include <functional>
 #include "wavesharecodec.h"
-#include "NMEA2000.h"
+#include "cannodeservice.h"
 #include "N2kGroupFunctionDefaultHandlers.h"
 #include <cstdlib>
 // The pinned core has no releasing destructor. Own its receive/send/device
@@ -84,7 +84,6 @@ class RawCanProtocol final : public tNMEA2000 {
             SetDeviceInformation(uniqueNumber, 210, 80, 2046);
             ExtendTransmitMessages(NavigationStatistics::QualifiedPgns);
             ExtendReceiveMessages(NavigationStatistics::QualifiedPgns);
-            SetHeartbeatInterval(30000);
 #if !defined(N2K_NO_GROUP_FUNCTION_SUPPORT)
             AddGroupFunctionHandler(&nameHandler);
             AddGroupFunctionHandler(&listHandler);
@@ -102,6 +101,10 @@ class RawCanProtocol final : public tNMEA2000 {
         delete[] device[0].PGNSequenceCounters;
         delete device[0].LocalProductInformation;
         free(LocalConfigurationInformationData);
+    }
+    void service() {
+        if (IsActiveNode()) serviceCanNode(*this);
+        else ParseMessages();
     }
     bool ready() {
         return IsOpen() && !IsAddressClaimStarted(0) && GetN2kSource() <= 251;

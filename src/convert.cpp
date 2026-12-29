@@ -24,6 +24,7 @@
 
 #include "convert.h"
 #include <QRegularExpression>
+#include <QTimeZone>
 //#include "helper.h" // Removed 8/29/2024 v0.5.3
 
 Convert::Convert()
@@ -378,7 +379,7 @@ QString Convert::Nmea0183TimeToLocalTimeFormatted(const QString &timeUTC, int lo
     QDate currentDate = QDate::currentDate();
 
     // Combine date and time into a QDateTime object
-    QDateTime utcDateTime(currentDate, utcTime, Qt::UTC);
+    QDateTime utcDateTime(currentDate, utcTime, QTimeZone::UTC);
 
     // Convert to local time using the offset
 //    QDateTime localDateTime = utcDateTime.addSecs(localOffset * 3600);
@@ -446,7 +447,7 @@ QString Convert::SkTimeToLocalTimeFormatted(QString skTime, int localOffset)
 double Convert::UnixTimeToSecondsSinceMidnight(double unixTime)
 {
     // Convert the unixTime to QDateTime object (using UTC for consistency)
-    QDateTime dateTime = QDateTime::fromSecsSinceEpoch(static_cast<qint64>(unixTime), Qt::UTC);
+    QDateTime dateTime = QDateTime::fromSecsSinceEpoch(static_cast<qint64>(unixTime), QTimeZone::UTC);
 
     // Extract the time of day from QDateTime
     QTime time = dateTime.time();
@@ -460,7 +461,7 @@ double Convert::UnixTimeToSecondsSinceMidnight(double unixTime)
 uint16_t Convert::UnixTimeToDaysSince1970(double unixTime)
 {
     // Convert the unixTime to QDateTime object (using UTC for consistency)
-    QDateTime dateTime = QDateTime::fromSecsSinceEpoch(static_cast<qint64>(unixTime), Qt::UTC);
+    QDateTime dateTime = QDateTime::fromSecsSinceEpoch(static_cast<qint64>(unixTime), QTimeZone::UTC);
 
     // Get the start date (epoch date: 1970-01-01)
     QDate epochDate(1970, 1, 1);
@@ -502,7 +503,7 @@ time_t Convert::SecondsSinceMidnightToUnixTime(double secondsSinceMidnight, cons
     }
 
     // Combine the date and time into a QDateTime object
-    QDateTime dateTime(date, time, Qt::UTC); // Use UTC for consistency
+    QDateTime dateTime(date, time, QTimeZone::UTC); // Use UTC for consistency
 
     // Convert to Unix time (seconds since epoch)
     return static_cast<time_t>(dateTime.toSecsSinceEpoch());

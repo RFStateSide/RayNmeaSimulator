@@ -178,7 +178,7 @@ private slots:
             WaveshareCodec::CanFrame frame; frame.id = id; frame.length = length;
             std::copy(data, data + length, frame.data.begin()); observer.frames.enqueue(frame); return true;
         };
-        QTimer pump; connect(&pump, &QTimer::timeout, [&] { node.ParseMessages(); observer.ParseMessages(); }); pump.start(5);
+        QTimer pump; connect(&pump, &QTimer::timeout, [&] { node.service(); observer.service(); }); pump.start(5);
         node.Open(); observer.Open(); QTRY_VERIFY_WITH_TIMEOUT(node.ready(), 3000);
         node.SendTxPGNList(255, 0); node.SendRxPGNList(255, 0);
         QTRY_COMPARE_WITH_TIMEOUT(lists.size(), 2, 3000);
@@ -208,7 +208,7 @@ private slots:
         auto *handler = w.window.findChild<Nmea2000Handler *>(); QVERIFY(handler); handler->setMode(Viewer);
         RawCanProtocol core(false, 555, 44);
         core.deliver = [handler](const tN2kMsg &m) { handler->nmea2000MessageReceived(m); };
-        QTimer pump; connect(&pump, &QTimer::timeout, [&] { core.ParseMessages(); }); pump.start(5);
+        QTimer pump; connect(&pump, &QTimer::timeout, [&] { core.service(); }); pump.start(5);
         core.Open(); QTRY_VERIFY_WITH_TIMEOUT(core.IsOpen(), 3000);
         WaveshareCodec::CanFrame frame; frame.id = (7u << 26) | (65359u << 8) | 204; frame.length = 8;
         const auto data = QByteArray::fromHex("3b9f07ffff1027ff"); std::copy(data.begin(), data.end(), frame.data.begin());

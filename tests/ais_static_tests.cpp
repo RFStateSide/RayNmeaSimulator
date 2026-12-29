@@ -145,7 +145,7 @@ private slots:
         auto *tree=w.window.findChild<PgnTreeController *>();
         QTRY_VERIFY(tree->getTreeModel()->indexFor(ais).isValid());
         QVERIFY(QMetaObject::invokeMethod(tree,"navigate",Qt::DirectConnection,Q_ARG(QModelIndex,tree->getTreeModel()->indexFor(ais))));
-        w.window.activateWindow();QApplication::setActiveWindow(&w.window);
+        w.window.activateWindow();
         QVERIFY(w.controller->selectLayoutWidget(ais,"Name"));edit->setFocus();QTRY_VERIFY(edit->hasFocus());
         edit->setText("PENDING SIM");edit->setModified(true);ais->setSID(10);QCOMPARE(edit->text(),QString("PENDING SIM"));
         QVERIFY(QMetaObject::invokeMethod(edit,"editingFinished",Qt::DirectConnection));QCOMPARE(ais->Name(),QString("PENDING SIM"));

@@ -22,6 +22,7 @@
  * If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <QTimeZone>
 #include <QtTest>
 #include <QCheckBox>
 #include <QLineEdit>
@@ -191,7 +192,7 @@ private slots:
  }
  void modelProvenanceAndReplacement(){
   Workspace w;auto *p=w.add();QVERIFY(!w.model->parameterUpdatedAt(p->Id(),"Latitude").isValid());const auto initialized=w.model->parameterPublicationTime(p->Id(),"Latitude");QVERIFY(initialized.isValid());QTest::qWait(2);QCOMPARE(w.model->parameterPublicationTime(p->Id(),"Latitude"),initialized);w.start();auto *clock=w.window.findChild<GeneratorDateTime*>();clock->setDaysSince1970(20000);clock->setSecondsSinceMidnight(45296.789);w.model->recordParameterSample(clock->Id(),"SecondsSinceMidnight");w.sample();
-  const auto t=w.model->parameterObservedAt(p->Id(),"Latitude");QCOMPARE(t,QDateTime::fromMSecsSinceEpoch(20000LL*86400000+45296789,Qt::UTC));const auto id=p->Id();
+  const auto t=w.model->parameterObservedAt(p->Id(),"Latitude");QCOMPARE(t,QDateTime::fromMSecsSinceEpoch(20000LL*86400000+45296789,QTimeZone::UTC));const auto id=p->Id();
   w.sample(44.);QCOMPARE(w.model->parameterObservedAt(id,"Latitude"),t);clock->setEnabled(false);w.sample(45.);QVERIFY(w.model->parameterObservedAt(id,"Latitude")!=t);
   w.manual()->click();p->setLatitude(46.);QVERIFY(w.model->parameterObservedAt(id,"Latitude")!=t);
   confirm();QVERIFY(w.controller->loadLayoutFromJson(qEnvironmentVariable("RAYNMEA_TEST_DEFAULT", ":/defaults/defaultLayout.json")));QVERIFY(!w.model->parameterObservedAt(id,"Latitude").isValid());

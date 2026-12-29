@@ -77,7 +77,9 @@ int main(int argc,char** argv){QCoreApplication app(argc,argv);QString scenario=
  CHECK(session.state()==SocketCanSession::Initializing);
  if(scenario=="cancel-pending"){session.shutdown();CHECK(owned.empty());}
  else {
- tick+=201;session.service();CHECK(session.state()==SocketCanSession::Ready);CHECK(claims==1);tick+=300;session.service();
+ tick+=201;session.service();CHECK(session.state()==SocketCanSession::Ready);CHECK(claims==1);
+ const auto openedAt=tick;
+ tick+=300;session.service();
  for(int i=0;i<100;++i){session.setViewer(i%2);session.service();}CHECK(!session.restartRequired());
  if(scenario=="route"){
  ChartplotterRouteClient client;RouteFixture::RequestDecoder decoder;int consumed=0,rawAt=outgoing.size();quint8 sequence=0;
@@ -112,7 +114,13 @@ int main(int argc,char** argv){QCoreApplication app(argc,argv);QString scenario=
  f={};f.can_id=CAN_EFF_FLAG|0x18ea2b64;f.can_dlc=3;f.data[0]=0x14;f.data[1]=0xf0;f.data[2]=1;incoming.push_back(f);auto before=management;session.service();tick+=1000;session.service();CHECK(management>before);CHECK(products>0);
  // A lower NAME on our address forces the real core to claim another address.
  f={};f.can_id=CAN_EFF_FLAG|0x18eeff2b;f.can_dlc=8;incoming.push_back(f);session.service();tick+=300;session.service();CHECK(claims>=2);CHECK(lastClaimSource!=43);
- tick+=60000;before=management;session.service();CHECK(management>before);CHECK(heartbeats>0);CHECK(simulation==0);
+ // Viewer keeps SocketCAN node management alive without authorizing instruments.
+ for(unsigned sequence=0;sequence<3;++sequence){
+     tick=openedAt+10000+sequence*30000-1;
+     session.service();CHECK(heartbeats==sequence);
+     tick+=2;before=management;session.service();
+     CHECK(management>before);CHECK(heartbeats==sequence+1);CHECK(simulation==0);
+ }
  session.shutdown();
  } else if(scenario=="config") {CHECK(!session.start({"can1",43}));CHECK(session.restartRequired());}
  else {

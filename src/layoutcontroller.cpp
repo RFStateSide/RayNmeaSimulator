@@ -41,6 +41,7 @@
 #include <QFrame>
 #include <QScopeGuard>
 #include <QSignalBlocker>
+#include <QTimeZone>
 #include <algorithm>
 #include <cmath>
 
@@ -727,7 +728,8 @@ void MainController::updateAisVesselMovement(const QStringList &fields)
             position->setObservationTimeControlled(validClock);
             if(validClock) {
                 sample<<"Seconds"<<QString::number(int(std::floor(seconds))%60);
-                observation=QDateTime::fromMSecsSinceEpoch(qint64(clock->DaysSince1970())*86400000+qRound64(seconds*1000),Qt::UTC);
+                observation = QDateTime::fromMSecsSinceEpoch(
+                    qint64(clock->DaysSince1970()) * 86400000 + qRound64(seconds * 1000), QTimeZone::UTC);
             }
             else if(position->Seconds()<60)sample<<"Seconds"<<"60"; // Do not reuse an old numeric observation time.
             // Existing unavailable/manual/dead-reckoning/inoperative codes remain explicit.

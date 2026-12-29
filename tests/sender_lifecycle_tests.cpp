@@ -32,6 +32,7 @@
 #include <QJsonDocument>
 #include "generatorvesselmovement.h"
 #include "generatorengine.h"
+#include "enginerapid127488.h"
 #include "mainwindow.h"
 #include "appsettings.h"
 #include "nmeasenderworker.h"
@@ -296,6 +297,29 @@ private slots:
         QCOMPARE(frames,serialTx ? total : 0); QVERIFY(total<200);
         QVERIFY(counts[127488]>=14 && counts[127488]<=18);
         qInfo()<<"Default layout memory frames"<<frames<<"counts"<<counts;
+    }
+    void editedEngineIntervals() {
+        MainWindow window;
+        auto *controller = window.findChild<MainController*>();
+        auto *sender = window.findChild<NmeaSenderWorker*>();
+        QVERIFY(controller && sender);
+        QVERIFY(controller->loadLayoutFromJson(":/defaults/defaultLayout.json"));
+        const auto engines = window.findChildren<EngineRapid127488*>();
+        QCOMPARE(engines.size(), 2);
+        for (auto *engine : engines)
+            QVERIFY(controller->setTransmissionInterval(engine->Id(), engine->EngineInstance() ? 1000 : 500));
+
+        // Exercise the real scheduler with a deterministic clock and no transport authorization.
+        QStringList instances;
+        connect(sender, &NmeaSenderWorker::sendPgn, sender, [&](int pgn, const QStringList &params) {
+            if (pgn == 127488) instances.append(params.filter("EngineInstance:"));
+        });
+        sender->startSending();
+        sender->findChild<QTimer*>()->stop();
+        for (int now = 250; now <= 2000; now += 250) sender->sendNmeaMessageAt(now);
+        sender->stopSending();
+        QCOMPARE(instances.count("EngineInstance:0"), 4);
+        QCOMPARE(instances.count("EngineInstance:1"), 2);
     }
     void deadlineBoundariesAndStall() {
         QTableView table; PgnTableController controller(&table); NmeaSenderWorker sender;

@@ -4,7 +4,9 @@ M2.51B original RayNmeaSimulator instructions; actual application source/UI auth
 BrickSuite internal Help is the instructional presentation reference, not copied product instructions. -->
 <html><head><meta charset="utf-8" /><title>Object Tree</title></head><body>
 <h1 id="top">Object Tree</h1>
-<p>Object Tree is a read-only navigation and display view of the live workspace. It is useful when several widgets look alike or a source is updating a property too quickly to inspect on its face.</p>
+<p>Use the Object Tree to locate instruments, inspect live values and set individual transmission intervals.</p>
+<p>In Generate mode, stop Sending. Expand the instrument and double-click <b>Interval…</b> or select the row and press Enter. Choose 250, 500, 1000, 2000, 5000 or 30000 ms. Save the Layout to keep the change. Sending stays stopped until you enable it.</p>
+<p>Each instrument has its own interval. For example, you can send Engine 1 Rapid Update every 250 ms and Engine 2 Rapid Update every 1000 ms. The interval controls how often the instrument sends its current value. Local generators keep their own simulation timing.</p>
 <h2 id="locate-a-widget">Locate and inspect</h2>
 <ol><li>Expand a category, then the desired instrument or generator.</li><li>Use labels, IDs, receive source and instance information to distinguish entries.</li><li>Select a widget/property to locate the corresponding workspace object and Property Editor values.</li><li>Compare the value and Last Updated information while testing a source or changing units.</li></ol>
 <p>Tree formatting follows field-specific display precision and preferred units. Engine load and torque show field-specific precision; temperatures, depths, headings and distances have their own rules. This does not change canonical values, serialized Layouts, encoders or Signal K publication.</p>

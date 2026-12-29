@@ -302,7 +302,13 @@ Qt::ItemFlags PgnTreeModel::flags(const QModelIndex& i) const { return node(i) ?
 QVariant PgnTreeModel::data(const QModelIndex& i, int role) const
 {
     const auto* n = node(i); if (!n || !controller || !parameters) return {};
-    if (role != Qt::DisplayRole && role != Qt::ToolTipRole && role != Qt::AccessibleTextRole) return {};
+    if (role != Qt::DisplayRole && role != Qt::ToolTipRole && role != Qt::AccessibleTextRole && role != Qt::UserRole) return {};
+    if (role == Qt::UserRole) {
+        if (i.column() != 1 || n->field != "@Interval") return {};
+        auto* widget = qobject_cast<PgnWidgetBase*>(n->widget.data());
+        const auto* row = widget ? parameters->findPgn(widget->Id()) : nullptr;
+        return row ? QVariant(row->sendInterval) : QVariant();
+    }
     if (n->kind == Layout) return i.column() == 0 ? controller->layoutDisplayName() : QString();
     if (n->kind == Tab) return n->tab && i.column() == 0 ? n->tab->windowTitle() : QString();
     auto* widget = qobject_cast<PgnWidgetBase*>(n->widget.data()); if (!widget) return {};
@@ -331,6 +337,11 @@ QVariant PgnTreeModel::data(const QModelIndex& i, int role) const
         return duplicates > 1 ? label + QString(" [id %1]").arg(widget->Id()) : label;
     }
     const QString field = n->field;
+    if (field == "@Interval" && !widget->isGenerator() && widget->Pgn() != 0) {
+        if (role == Qt::ToolTipRole)
+            return tr("In Generate mode, stop Sending and double-click this row or press Enter to change the transmission interval.");
+        if (i.column() == 0) return tr("Interval…");
+    }
     if (i.column() == 0 && role != Qt::ToolTipRole) {
         static const QMap<QString, QString> labels {{"@Enabled", "Enabled"}, {"@Protocol", "PGN / Sentence"}, {"@Interval", "Interval"}, {"@Source", "Receive source"}, {"@Profile", "Engine profile"}, {"@Running", "Engine running"}, {"@WeatherFetch","Last successful fetch (local)"},
             {"@WeatherObserved","Latest accepted observation (local)"}, {"@WeatherNext","Next automatic refresh (local)"},

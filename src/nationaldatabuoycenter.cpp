@@ -32,6 +32,7 @@
 #include <QElapsedTimer>
 #include <QMetaEnum>
 #include <QSslError>
+#include <QTimeZone>
 Q_LOGGING_CATEGORY(ndbcLog, "raynmea.weather.ndbc")
 namespace {
 std::atomic<quint64> nextRequestId{0};
@@ -208,7 +209,7 @@ bool NationalDataBuoyCenter::parse(const QByteArray &bytes, WeatherObservation &
         }
         date << value;
     }
-    o.observed = QDateTime(QDate(date[0], date[1], date[2]), QTime(date[3], date[4]), Qt::UTC);
+    o.observed = QDateTime(QDate(date[0], date[1], date[2]), QTime(date[3], date[4]), QTimeZone::UTC);
     if (!o.observed.isValid()) {
         error = "Invalid NOAA observation date/time.";
         return false;

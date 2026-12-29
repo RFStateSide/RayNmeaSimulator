@@ -231,6 +231,7 @@ set(RAYNMEA_HEADERS
     "${PROJECT_SOURCE_DIR}/src/chartplotterroutedialog.h"
     "${PROJECT_SOURCE_DIR}/src/routeservicepolicy.h"
     "${PROJECT_SOURCE_DIR}/src/networkcansession.h"
+    "${PROJECT_SOURCE_DIR}/src/cannodeservice.h"
     "${PROJECT_SOURCE_DIR}/src/rawcanprotocol.h"
     "${PROJECT_SOURCE_DIR}/src/serialportdiscovery.h"
     "${PROJECT_SOURCE_DIR}/src/serialportdiagnostics.h"

@@ -32,6 +32,7 @@
 #include <QComboBox>
 #include <QHeaderView>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMetaProperty>
 #include <QPainter>
 #include <QScrollArea>
@@ -89,6 +90,40 @@ PgnTreeController::PgnTreeController(QTreeView* view, QObject* parent)
     connect(&structureTimer, &QTimer::timeout, this, &PgnTreeController::refreshStructure);
     connect(&valueTimer, &QTimer::timeout, this, &PgnTreeController::flushValues);
     connect(view->selectionModel(), &QItemSelectionModel::currentChanged, this, [this](const QModelIndex& index) { navigate(index); });
+    connect(view, &QTreeView::activated, this, &PgnTreeController::chooseInterval);
+}
+
+void PgnTreeController::chooseInterval(const QModelIndex& index)
+{
+    if (!controller || !view || replacing || navigationBlocked()) return;
+    const auto* node = model->node(index);
+    if (!node || node->field != "@Interval") return;
+    auto* widget = qobject_cast<PgnWidgetBase*>(node->widget.data());
+    if (!widget || widget->isGenerator() || widget->Pgn() == 0) return;
+    const int id = widget->Id();
+    if (!controller->canEditTransmissionInterval(id)) {
+        emit controller->ShowStatusBarMessage(tr("To change the interval, select Generate and stop Sending."), 5000);
+        return;
+    }
+
+    const QPersistentModelIndex target(index.siblingAtColumn(1));
+    auto* menu = new QMenu(view);
+    menu->setObjectName("transmissionIntervalMenu");
+    menu->addSection(tr("Transmission interval"));
+    const int current = target.data(Qt::UserRole).toInt();
+    for (int ms : MainController::transmissionIntervals()) {
+        auto* action = menu->addAction(tr("%1 ms").arg(ms));
+        action->setData(ms);
+        action->setCheckable(true);
+        action->setChecked(current == ms);
+        connect(action, &QAction::triggered, this, [this, target, id, ms] {
+            // A layout replacement can reuse an ID while the popup is open.
+            if (target.isValid() && controller && !replacing)
+                controller->setTransmissionInterval(id, ms);
+        });
+    }
+    connect(menu, &QMenu::aboutToHide, menu, &QObject::deleteLater);
+    menu->popup(view->viewport()->mapToGlobal(view->visualRect(index).bottomLeft()));
 }
 void PgnTreeController::bindLayout(MainController* c, PgnTableController* t, QMdiArea* a, QTableView* tableView)
 {

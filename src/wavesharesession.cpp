@@ -267,7 +267,7 @@ void WaveshareSession::service() {
     pumpWrites();
     const auto active = core; const auto epoch = generation;
     if (!active || current == Configuring) return;
-    active->ParseMessages();
+    active->service();
     if (epoch != generation || !txAuthorized) return;
     // A core timer alone is insufficient when a serial claim is backpressured.
     // Wait for local serial completion, then a claim interval. Neither is a CAN ACK.
